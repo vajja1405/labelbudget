@@ -13,11 +13,13 @@ from __future__ import annotations
 
 import json
 import sys
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from pathlib import Path
 from typing import Dict, List, Sequence
 
 from . import __version__
+from .hazard import HAZARD
+from .misses import miss_sweep
 from .replay import Replay, build, report
 from .suite import Case, first_violation
 from .tracks import Log, Track, load_log
@@ -35,6 +37,7 @@ EXAMPLES = (
     ("A car close behind", "us101:1260@3608", "hazard"),
 )
 ROLES = ("alongside", "behind", "ahead")   # where a vehicle is in the lane the planner looks at
+KEPT_RATE = 0.05   # the share of missing labels the page's takeaway quotes
 
 
 def _steps(values: Sequence[float]) -> List[int]:
@@ -91,6 +94,19 @@ def _decisive_hazard(replay: Replay) -> List[List[float]]:
     return out
 
 
+def hazard_label_kept(replay: Replay, data: Dict, rate: float = KEPT_RATE) -> Dict:
+    """The hazard check's hidden shares when the hazard's own label never goes missing.
+
+    The report's sweep can drop the hazard's label like any other, and without it every run passes.
+    This is the same sweep, with that label kept whenever it would have gone missing.
+    """
+    settings = data["settings"]
+    subjects = [replace(s, relevant=s.relevant - {HAZARD}) for s in replay.hazards.subjects()]
+    fail = data["hazard"]["fail"]
+    rows = miss_sweep(subjects, [rate], settings["trials"], settings["seed"])
+    return {"rate": rate, **{row.placement: row.hidden / fail if fail else 0.0 for row in rows}}
+
+
 def site_data(replay: Replay, data: Dict) -> Dict:
     """The page's data. `data` is `report(replay)`, passed in because it takes a while to build."""
     suite, hazards = replay.suite, replay.hazards
@@ -106,6 +122,7 @@ def site_data(replay: Replay, data: Dict) -> Dict:
         "planner": asdict(suite.config.planner),
         "check": {"min_ttc": check.min_ttc, "max_brake": check.max_brake, "margin": check.margin},
         "hazard": asdict(hazards.config),
+        "hazard_label_kept": hazard_label_kept(replay, data),
         "decisive": {"following": _decisive_following(replay), "hazard": _decisive_hazard(replay),
                      "roles": list(ROLES)},
         "examples": [{"title": title, "scenario": scenario, "check": name} for title, scenario, name in EXAMPLES],

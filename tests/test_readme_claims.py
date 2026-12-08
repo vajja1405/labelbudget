@@ -19,6 +19,7 @@ from labelbudget.misses import miss_sweep
 from labelbudget.need import miss_budget, pct
 from labelbudget.pipeline import ReviewPlan
 from labelbudget.plot import budget_svg, replay_svg
+from labelbudget.replay_site import hazard_label_kept
 from labelbudget.sim import FAIL, PASS
 from labelbudget.suite import LANE_CHANGE
 from labelbudget.slices import stopping_distance_m
@@ -260,6 +261,10 @@ class ReplayClaimsTest(unittest.TestCase):
         subjects = [dataclasses.replace(s, relevant=s.relevant - {HAZARD}) for s in real_replay().hazards.subjects()]
         rows = {row.placement: row for row in miss_sweep(subjects, [0.05], settings["trials"], settings["seed"])}
         share = lambda placement: 100 * rows[placement].hidden / self.hazard["fail"]  # noqa: E731
+        kept = hazard_label_kept(real_replay(), self.data)   # what the page shows
+        self.assertEqual(kept["rate"], 0.05)
+        for placement in ("random", "lane_changers"):
+            self.assertAlmostEqual(100 * kept[placement], share(placement), places=9)
         self.claim(f"The hazard's own label is one of the labels: with it never missing, the hazard check's shares are "
                    f"{share('random'):.1f}% and {share('lane_changers'):.1f}%.")
         self.assertLess(share("lane_changers"), share("random"))

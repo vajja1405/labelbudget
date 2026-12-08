@@ -8,6 +8,7 @@
   var $ = U.$, el = U.el, scale = U.scale, esc = U.esc, comma = U.comma, newSvg = U.newSvg, svgPoint = U.svgPoint,
       showTip = U.showTip, hideTip = U.hideTip, axes = U.axes;
   var REP = R.report, P = R.planner, C = R.check, HZ = R.hazard, DT = R.dt, LANES = R.lanes;
+  var KEPT = R.hazard_label_kept;   // the hazard check's hidden shares with the hazard's own label never missing
   var F = REP.following, H = REP.hazard, SCN = REP.scenarios, SRC = REP.log.source, RATES = REP.settings.rates;
   var FOLLOWING = "following";
   var BLUE = "var(--s1)", ORANGE = "var(--s2)", AQUA = "var(--s3)";
@@ -925,7 +926,9 @@
     var fr = at(F, "random", five), fl = at(F, "lane_changers", five), hr = at(H, "random", five), hl = at(H, "lane_changers", five);
     $("rp-miss-takeaway").textContent = "Which missing labels matter depends on the check. With " + rateLabel(five) + " of labels missing, the following check loses " +
       pct(fr.hidden_share) + " of its real failures when the misses fall at random and " + pct(fl.hidden_share) + " when they fall on vehicles that change lanes. " +
-      "The hazard check is the other way round: " + pct(hr.hidden_share) + " at random, " + pct(hl.hidden_share) + " on lane changers.";
+      "The hazard check is the other way round: " + pct(hr.hidden_share) + " at random, " + pct(hl.hidden_share) + " on lane changers." +
+      (KEPT && KEPT.rate === five ? " Part of that is the hazard's own label, which can go missing too: with it never missing, the shares are " +
+        pct(KEPT.random) + " and " + pct(KEPT.lane_changers) + "." : "");
     $("rp-rep-legend").innerHTML = "<span>" + swatch(BLUE) + "real failures still reported</span>" +
       "<span>" + swatch(CREATED) + 'failures the missing labels created</span><span><span class="dash"></span>the real count</span>';
     reportChart($("rp-rep-following"), CHECKS[0]);
