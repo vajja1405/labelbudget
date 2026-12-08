@@ -60,7 +60,18 @@
     return Math.ceil(n / objectsPerFrame - 1e-9);
   }
 
-  function pct(x) { return (100 * x).toFixed(2) + "%"; }
+  // Python's format(x, f".{d}f"). toFixed rounds an exact tie (15.625 to two places) up and Python rounds it to
+  // the even digit. The exact ties at d places are the floats with x * 2^(d+1) an odd integer.
+  function fixed(x, d) {
+    var s = x.toFixed(d), twice = x * Math.pow(2, d + 1), last;
+    if (Number.isInteger(twice) && Math.abs(twice) % 2 === 1) {
+      last = s.charCodeAt(s.length - 1) - 48;
+      if (last % 2 === 1) s = s.slice(0, -1) + (last - 1);
+    }
+    return s;
+  }
+
+  function pct(x) { return fixed(100 * x, 2) + "%"; }
 
   // Python's format(x, "g") for the plain values the page uses.
   function g(x) { return String(parseFloat(x.toPrecision(6))); }
@@ -139,6 +150,13 @@
     return (r - t) / (1 - q - t);
   }
 
+  // pipeline.py's BAR_SLACK: rounding can put a measured recall that meets the bar exactly in the math a hair
+  // below it, so a value this close to the bar counts as on it. Also kept within [0, 1].
+  var BAR_SLACK = 1e-9;
+  function onBar(value, minimum) {
+    return Math.abs(value - minimum) <= BAR_SLACK ? minimum : Math.min(1, Math.max(0, value));
+  }
+
   /* ReviewPlan: catchRate is the share of the draft's misses that review adds back (with hardRatio below 1,
      of the misses on objects the model found); review adds back hardRatio * catchRate of the draft's misses
      on objects the model also missed. */
@@ -154,7 +172,7 @@
     var q0 = draftQ(trueRecall, autoRecall, shared);
     // [misses on model misses, misses on objects the model found] left after review, as shares
     function left(c) { return q0 === null ? [0, 0] : [q0 * k * (1 - hardRatio * c), (1 - q0) * k * (1 - c)]; }
-    function measuredAt(c) { var l = left(c); return (trueRecall - l[1]) / (1 - l[0] - l[1]); }
+    function measuredAt(c) { var l = left(c); return onBar((trueRecall - l[1]) / (1 - l[0] - l[1]), minimum); }
     var now = left(catchRate), missRate = now[0] + now[1], measured = measuredAt(catchRate);
     var trulyPasses = trueRecall >= minimum, rule;
     if (q0 === null) {
@@ -175,7 +193,7 @@
     function passesAt(s) {
       var q = draftQ(trueRecall, autoRecall, s);
       var hard = q * k * (1 - hardRatio * catchRate), easy = (1 - q) * k * (1 - catchRate);
-      return (trueRecall - easy) / (1 - hard - easy) >= minimum;
+      return onBar((trueRecall - easy) / (1 - hard - easy), minimum) >= minimum;
     }
     var minShared = null;
     if (!trulyPasses && q0 !== null) {
@@ -190,13 +208,13 @@
       draftMissRate: k, draftQ: q0, q: missRate > 0 ? now[0] / missRate : null, missRate: missRate,
       labelRecall: 1 - missRate, measured: measured, trulyPasses: trulyPasses, seenPasses: measured >= minimum,
       catchRule: rule, minHardRatio: minHardRatio, minShared: minShared,
-      ownerNeed: missBudget("recall", Math.min(1, measured), minimum)
+      ownerNeed: missBudget("recall", measured, minimum)
     };
   }
 
   var LB = {
     WORST_CASE_OVERLAP: WORST_CASE_OVERLAP, zeroFailureSampleSize: zeroFailureSampleSize,
-    missBudget: missBudget, auditObjects: auditObjects, auditFrames: auditFrames, pct: pct,
+    missBudget: missBudget, auditObjects: auditObjects, auditFrames: auditFrames, fixed: fixed, pct: pct,
     whereMissesLand: whereMissesLand, explain: explain, closedRecall: closedRecall,
     closedPrecision: closedPrecision, draftQ: draftQ, measuredRecall: measuredRecall,
     flipMissRate: flipMissRate, reviewPlan: reviewPlan

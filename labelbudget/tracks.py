@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import gzip
 import json
+import math
 import zlib
 from dataclasses import dataclass
 from pathlib import Path
@@ -153,6 +154,8 @@ def load_log(path: Path) -> Log:
     # Another JSON file with the same schema number (a `check --json` report, say) gets this far.
     try:
         dt = float(doc["dt"])
+        if not (math.isfinite(dt) and dt > 0):
+            raise ValueError(f"dt must be a positive number of seconds, got {doc['dt']!r}")
         tracks = tuple(make_track(t["id"], t["cls"], t["length"], t["width"], t["start"], t["xs"], t["ys"], dt)
                        for t in doc["tracks"])
         name, source = str(doc["name"]), dict(doc.get("source", {}))

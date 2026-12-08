@@ -104,10 +104,11 @@ class _Parser(argparse.ArgumentParser):
 
 
 class _HelpFormatter(argparse.ArgumentDefaultsHelpFormatter):
-    """Shows each option's default, except where there is none: no "(default: None)"."""
+    """Shows each option's default, except where there is none: no "(default: None)" or "(default: [])"."""
 
     def _get_help_string(self, action: argparse.Action) -> Optional[str]:
-        return action.help if action.default is None else super()._get_help_string(action)
+        empty = action.default is None or action.default == []
+        return action.help if empty else super()._get_help_string(action)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -456,7 +457,12 @@ def cmd_replay(args: argparse.Namespace) -> int:
     log = load_log(args.log)
     frames = int(round(args.seconds / log.dt))
     hazard = HazardConfig(seconds_ahead=args.hazard_seconds, change_seconds=args.lane_change_seconds)
-    data = replay_report(build_replay(log, SuiteConfig(frames=frames), hazard), args.rates, args.trials, args.seed)
+    built = build_replay(log, SuiteConfig(frames=frames), hazard)
+    # Otherwise the report would be a table of zeros that looks like a result.
+    _require(bool(built.suite.cases), f"no usable {args.seconds:g} s scenario in {args.log}: try a shorter --seconds")
+    _require(bool(built.hazards.cases), f"no {args.seconds:g} s scenario in {args.log} has its ego in a through lane, "
+                                        "so the hazard check has nothing to run")
+    data = replay_report(built, args.rates, args.trials, args.seed)
     print(format_replay(data))
     if args.svg:
         args.svg.write_text(replay_svg(data, subtitle=replay_subtitle(data)), encoding="utf-8")

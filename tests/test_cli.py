@@ -217,12 +217,13 @@ class CliTest(unittest.TestCase):
                 self.assertEqual(len(err.strip().splitlines()), 1, err)
 
     def test_help_has_no_empty_defaults_and_no_local_paths(self):
-        for command in ("replay", "need", "check", "demo", "ngsim"):
+        for command in ("synth", "check", "need", "plan", "review", "audit", "ngsim", "replay", "demo"):
             out = io.StringIO()
             with contextlib.redirect_stdout(out), self.assertRaises(SystemExit):
                 main([command, "--help"])
             flat = " ".join(out.getvalue().split())
             self.assertNotIn("(default: None)", flat, command)
+            self.assertNotIn("(default: [])", flat, command)
             self.assertNotIn("(default: /", flat, command)
             if command == "replay":
                 self.assertIn("default: logs/us101.json.gz, which ships with the repository", flat)

@@ -15,6 +15,7 @@ const CALLS = {
     };
   },
   zero(p, c) { return LB.zeroFailureSampleSize(p, c); },
+  fixed(x, d) { return LB.fixed(x, d); },
   review(r, a, s, c, t, h) {
     const plan = LB.reviewPlan(r, a, s, c, t, h);
     return {

@@ -116,6 +116,29 @@ class ClosedFormTest(unittest.TestCase):
                         self.assertGreaterEqual(plan.measured, 0.95 - 1e-12)
                         self.assertIsNone(plan.min_hard_ratio())
 
+    def test_true_recall_on_the_bar_is_a_right_pass(self):
+        # With independent blind spots, measured recall equals true recall in the math. Rounding gave
+        # 0.9499999999999998 against a bar of 0.95, and the planner called a right PASS wrong.
+        for r in (0.5, 0.9, 0.93, 0.95, 0.97, 0.99):
+            for a in (0.5, 0.85, 0.95, 0.99):
+                for c in (0.0, 0.3, 0.6, 1.0):
+                    for h in (1.0, 0.5, 0.0):
+                        plan = ReviewPlan(true_recall=r, auto_recall=a, shared=0.0, catch=c, minimum=r, hard_ratio=h)
+                        with self.subTest(r=r, a=a, c=c, h=h):
+                            self.assertTrue(plan.seen_passes)
+                            self.assertTrue(plan.verdict_right)
+                            self.assertEqual(plan.catch_rule(), ("any", None))
+        lines = describe(ReviewPlan(0.95, 0.95, 0.0, 0.0, 0.95))
+        self.assertIn("-> PASS, which is right.", " ".join(lines))
+
+    def test_true_recall_zero_is_not_an_error(self):
+        # Rounding put measured recall at about -1e-13, which the `need` step rejected.
+        plan = ReviewPlan(true_recall=0.0, auto_recall=0.001, shared=0.25, catch=0.0, minimum=0.05)
+        self.assertEqual(plan.measured, 0.0)
+        self.assertFalse(plan.seen_passes)
+        self.assertTrue(plan.verdict_right)
+        self.assertIn("Recall the check sees: 0.000 (true 0.000) -> FAIL, which is right.", " ".join(describe(plan)))
+
     def test_min_shared_is_where_the_verdict_goes_wrong(self):
         base = dict(true_recall=0.8933, auto_recall=0.93, minimum=0.93)
         s = ReviewPlan(shared=0.9, catch=0.3, **base).min_shared()

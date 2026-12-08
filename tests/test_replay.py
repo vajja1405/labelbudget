@@ -221,13 +221,25 @@ class CommandTest(unittest.TestCase):
             (tmp / "list.json").write_text("[1, 2]", encoding="utf-8")
             (tmp / "notes.json").write_text("not JSON", encoding="utf-8")
             (tmp / "cut.json.gz").write_bytes(gzip.compress(b'{"schema_version": 1}')[:-12])   # cut short
+            for dt, stem in ((0, "dt0"), (-0.1, "dtneg"), (float("nan"), "dtnan")):
+                (tmp / f"{stem}.json").write_text(json.dumps({"schema_version": 1, "name": "x", "dt": dt, "tracks": []}),
+                                                  encoding="utf-8")
             for name, message in (("report.json", "not a traffic log (no field 'dt')"),
                                   ("list.json", "not a traffic log (expected a JSON object)"),
-                                  ("notes.json", "not valid JSON"), ("cut.json.gz", "not a readable .gz file")):
+                                  ("notes.json", "not valid JSON"), ("cut.json.gz", "not a readable .gz file"),
+                                  ("dt0.json", "not a traffic log (dt must be a positive number of seconds, got 0)"),
+                                  ("dtneg.json", "not a traffic log (dt must be a positive number of seconds, got -0.1)"),
+                                  ("dtnan.json", "not a traffic log (dt must be a positive number of seconds, got nan)")):
                 code, _, err = self.run_cli("replay", "--log", str(tmp / name))
                 self.assertEqual(code, 2, name)
                 self.assertEqual(err.count("\n"), 1, err)                       # one line, no traceback
                 self.assertIn(f"{tmp / name}: {message}", err)
+
+    def test_a_window_longer_than_the_log_is_an_error_not_a_table_of_zeros(self):
+        code, out, err = self.run_cli("replay", "--seconds", "301", "--trials", "1")
+        self.assertEqual((code, out), (2, ""))
+        self.assertEqual(err.count("\n"), 1, err)
+        self.assertIn("no usable 301 s scenario in", err)
 
     def test_the_default_log_missing_says_where_it_comes_from(self):
         with tempfile.TemporaryDirectory() as tmp, mock.patch("labelbudget.cli.DEFAULT_LOG", Path(tmp) / "us101.json.gz"):

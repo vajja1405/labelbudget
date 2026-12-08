@@ -449,7 +449,7 @@ footer .wrap { display: flex; gap: 16px; justify-content: space-between; flex-wr
         <li><b>Scenarios.</b> <span id="rp-how-scenarios">Every car or truck that keeps its lane for a 10 s window is the ego of one scenario, together with every vehicle that comes within 120 m of it.</span></li>
         <li><b>Following check, closed loop.</b> The ego keeps its recorded path across the road and the Intelligent Driver Model (Treiber, Hennecke and Helbing, 2000, with that paper's parameters and braking capped at 9 m/s²) sets its speed. Everyone else replays the recording. A run passes with no at-fault collision, time to collision of at least 1.5 s and braking of at most 4.05 m/s².</li>
         <li><b>Hazard check, open loop.</b> A 0.6 m hazard sits in the ego's lane where the recorded ego is 5 s later. The planner takes the first gap in a next lane with nobody alongside and nobody asked to brake harder than 4.05 m/s²: not the ego, and not the vehicle that would be behind it. Bounding the braking of the vehicle behind is the safety criterion of the MOBIL lane-change model (Kesting, Treiber and Helbing, 2007, which uses 4 m/s²). If no gap comes, the ego drives over the hazard and the run fails.</li>
-        <li><b>Missing labels.</b> A vehicle without a label does not exist for the planner, or for the check. Whole tracks are removed.</li>
+        <li><b>Missing labels.</b> A vehicle without a label does not exist for the planner, or for the check. Whole tracks are removed, and each scenario draws its misses separately.</li>
         <li><b>Checked.</b> The page's simulator is a JavaScript port. The test suite runs it against the Python package on these scenarios, with labels removed one at a time and in groups.</li>
       </ul></div>
     <div class="card"><h3>Limits of this section</h3>
@@ -461,7 +461,7 @@ footer .wrap { display: flex; gap: 16px; justify-content: space-between; flex-wr
         <li>Traffic outside the recorded stretch does not exist. A vehicle is only there once the cameras pick it up, so near the start of the stretch the lane behind the ego can look empty when it is not.</li>
         <li>The hazard is planted, not observed. The lane change is judged at the moment it is chosen and is drawn, not simulated: no straddling, no slowing down to make a gap, no curve, no vehicle dynamics.</li>
         <li>The sideways move is taken to last 4 s, the short end of measured lane changes. The README repeats the run with 6 s; the pattern holds.</li>
-        <li>A missing label removes a whole track. Late starts, dropped frames and misplaced boxes are not modelled. “Lane changers first” is a stress case, not a claim about real errors.</li>
+        <li>A missing label removes a whole track, one scenario at a time. Misses are drawn separately in each scenario, so a vehicle can be missing from one scenario and present in another cut from the same ten seconds; a real missing annotation would be missing from all of them. Late starts, dropped frames and misplaced boxes are not modelled. “Lane changers first” is a stress case, not a claim about real errors.</li>
         <li>In these runs a missing label never created a failure in the hazard check. It can: with the nearest vehicle gone, the planner reads the next one.</li>
       </ul></div>
   </div>
@@ -588,7 +588,7 @@ footer .wrap { display: flex; gap: 16px; justify-content: space-between; flex-wr
         <li>Frames are independent here; real 10 Hz frames are not, so sample whole sequences and audit more.</li>
         <li>2D centres only: no box size, heading or tracking errors yet.</li>
         <li>Audits are assumed blind and correct.</li>
-        <li>The review planner's inputs are assumptions. Only the catch rate has outside anchors, and they come from clinical text, not driving.</li>
+        <li>The review planner's inputs are assumptions. Only the 60% catch rate, for a reviewer who sees the draft, has an outside anchor, and it comes from clinical text, not driving. The 90% blind rate, the shared blind spots and the hard ratio have none.</li>
         <li>The <a href="#replay">recorded-traffic section</a> has its own limits, listed there.</li>
       </ul></div>
     <div class="card"><h3>Run it yourself</h3>

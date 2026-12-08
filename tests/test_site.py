@@ -105,6 +105,29 @@ class JavaScriptPortTest(unittest.TestCase):
                 self.assertEqual(got["truly_passes"], plan.truly_passes)
         self.assertEqual(kinds, {"nothing", "any", "at_least", "at_most", "none"})
 
+    def test_review_planner_edges(self):
+        # True recall on the bar (a right PASS that rounding turned into a wrong FAIL), and true recall 0
+        # (where rounding put measured recall below 0).
+        calls = [["review", r, a, 0.0, c, r, h] for r in (0.5, 0.9, 0.93, 0.95) for a in (0.5, 0.85, 0.95)
+                 for c in (0.0, 0.6, 1.0) for h in (1.0, 0.5)]
+        calls += [["review", 0.0, a, s, 0.0, 0.05, 1.0] for a in (0.001, 0.5) for s in (0.0, 0.25, 1.0)]
+        for call, got in zip(calls, self.run_js(calls)):
+            _, r, a, s, c, t, h = call
+            plan = ReviewPlan(true_recall=r, auto_recall=a, shared=s, catch=c, minimum=t, hard_ratio=h)
+            with self.subTest(call=call):
+                self.assertTrue(plan.verdict_right)
+                self.assertEqual(got["seen_passes"], plan.seen_passes)
+                self.assertEqual(got["truly_passes"], plan.truly_passes)
+                self.assertEqual(got["rule_kind"], plan.catch_rule()[0])
+                self.assertAlmostEqual(got["measured"], plan.measured, places=12)
+
+    def test_numbers_print_as_python_prints_them(self):
+        # toFixed rounds an exact tie (15.625 to two places) up, and Python rounds it to the even digit.
+        values = [(j / 2 ** (d + 1), d) for d in range(4) for j in range(-41, 42, 2)]
+        values += [(100 * (k / 10000), 2) for k in range(0, 10001, 7)] + [(k / 10000, 3) for k in range(0, 10001, 7)]
+        got = self.run_js([["fixed", x, d] for x, d in values])
+        self.assertEqual(got, [format(x, f".{d}f") for x, d in values])
+
     def test_closed_forms_match_need(self):
         # The page draws r / (1 - o*m) and p (1 - m) / (1 - o*m); at the budget they must land on the bar.
         r, p, t = 0.893333, 0.956938, 0.93

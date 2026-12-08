@@ -168,7 +168,7 @@
     if (why === "time to collision") {
       who = fv.lead; how = cause(p, who);
       return cap(nameOf(p, who)) + " " + (how || "is ahead") + ". At " + secs(fv.step) + " it is " + f1(run.gaps[fv.step]) +
-        " m in front and the time to collision is " + f2(S.minTtc(run)) + " s, under the " + C.min_ttc + " s bar.";
+        " m in front and the time to collision is " + f2(run.ttcs[fv.step]) + " s, under the " + C.min_ttc + " s bar.";
     }
     if (why === "collision") return "At " + secs(run.xs.length) + " the ego runs into " + nameOf(p, run.contact.agent) + ".";
     if (why) {

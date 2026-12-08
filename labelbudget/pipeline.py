@@ -62,6 +62,11 @@ from typing import List, Optional, Tuple
 
 from .need import Need, miss_budget, pct
 
+# Measured recall is a ratio of sums, so rounding can put a value that meets the bar exactly in the math a
+# hair below it: true recall 0.95 with independent blind spots gives 0.9499999999999998 against 0.95.
+# A value this close to the bar counts as on it. docs/lb.js does the same.
+BAR_SLACK = 1e-9
+
 
 def _unit(name: str, value: float, *, low_open: bool = False) -> float:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
@@ -148,7 +153,10 @@ class ReviewPlan:
 
     def _measured(self, catch: float) -> float:
         hard, easy = self._left(catch)
-        return (self.true_recall - easy) / (1.0 - hard - easy)
+        value = (self.true_recall - easy) / (1.0 - hard - easy)
+        if abs(value - self.minimum) <= BAR_SLACK:
+            return self.minimum
+        return min(1.0, max(0.0, value))   # rounding can also put it a hair below 0 when true recall is 0
 
     @property
     def miss_rate(self) -> float:
@@ -241,7 +249,7 @@ class ReviewPlan:
 
     def owner_need(self) -> Optional[Need]:
         """What `need` says from the measured value alone, without knowing the truth."""
-        return miss_budget("recall", min(1.0, self.measured), self.minimum)
+        return miss_budget("recall", self.measured, self.minimum)
 
 
 def describe(plan: ReviewPlan, confidence: float = 0.95) -> List[str]:

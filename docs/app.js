@@ -13,8 +13,9 @@
   // ---------- helpers ----------
   function $(id) { return document.getElementById(id); }
   function pyKey(x) { return Number.isInteger(x) ? x.toFixed(1) : String(x); }  // Python repr of a float
-  function f3(x) { return x.toFixed(3); }
-  function pc(x, d) { return (100 * x).toFixed(d === undefined ? 2 : d) + "%"; }
+  // LB.fixed formats like Python, so the page shows the digits the CLI prints
+  function f3(x) { return LB.fixed(x, 3); }
+  function pc(x, d) { return LB.fixed(100 * x, d === undefined ? 2 : d) + "%"; }
   function comma(n) { return n.toLocaleString("en-US"); }
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
   function el(tag, attrs, parent) {
@@ -158,7 +159,7 @@
 
   var sweepCharts = [];
   function sweepChart(container, check) {
-    var W = 520, H = 300, m = { l: 46, r: 46, t: 28, b: 42, w: W, h: H };
+    var W = 520, H = 300, m = { l: 46, r: 52, t: 28, b: 42, w: W, h: H };   // r: room for the "random" end label
     var svg = newSvg(container, W, H, check.metric + " against the share of missing labels, for three kinds of miss");
     var x = scale(0, 0.06, m.l, W - m.r), y = scale(0.88, 0.97, H - m.b, m.t);
     axes(svg, x, y, Object.assign({ xTicks: [0, 0.01, 0.02, 0.03, 0.04, 0.05, 0.06], yTicks: [0.88, 0.9, 0.92, 0.94, 0.96],
@@ -457,7 +458,7 @@
     if (rule.kind === "nothing") return ["—", "the draft misses nothing"];
     if (rule.kind === "any") return ["any", "even no review keeps it right"];
     if (rule.kind === "at_least") return [rule.value === 0 ? "0%" : "≥ " + pc(rule.value, 1), of];
-    var fix = "a ratio above " + plan.minHardRatio.toFixed(2) + "× fixes it";
+    var fix = "a ratio above " + LB.fixed(plan.minHardRatio, 2) + "× fixes it";
     if (rule.kind === "at_most") return ["< " + pc(rule.value, 1), "more removes the visible misses; " + fix];
     return ["no rate works", fix];
   }
@@ -467,7 +468,7 @@
     if (plan.draftQ === null) return ["—", "the draft misses nothing"];
     if (plan.minShared === null) return ["no value", "of shared blind spots flips it, with this review"];
     if (plan.minShared === 0) return ["any value", "even independent misses flip it, with this review"];
-    return ["≥ " + plan.minShared.toFixed(2), "shared blind spots, with this review"];
+    return ["≥ " + LB.fixed(plan.minShared, 2), "shared blind spots, with this review"];
   }
   var reviewLine = "";   // the verdict in one line, for the status that screen readers hear
   function sayReview() { $("review-status").textContent = reviewLine; }
