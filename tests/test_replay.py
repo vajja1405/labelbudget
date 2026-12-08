@@ -1,10 +1,13 @@
 """The report on the real log that ships with the repository (logs/us101.json.gz)."""
 import contextlib
+import gzip
+import hashlib
 import io
 import json
 import random
 import tempfile
 import unittest
+import zlib
 from pathlib import Path
 
 from labelbudget import replay
@@ -33,11 +36,21 @@ class RealLogTest(unittest.TestCase):
         for key in ("dataset", "location", "period", "url", "accessed", "query", "changes", "rows"):
             self.assertTrue(source.get(key), key)
 
-    def test_writing_the_log_again_gives_the_same_bytes(self):
+    def test_writing_the_log_again_gives_the_same_file(self):
         with tempfile.TemporaryDirectory() as tmp:
             copy = Path(tmp) / "copy.json.gz"
             dump_log(load_log(REAL_LOG), copy)
-            self.assertEqual(copy.read_bytes(), REAL_LOG.read_bytes())
+            packed, committed = copy.read_bytes(), REAL_LOG.read_bytes()
+        self.assertEqual(gzip.decompress(packed), gzip.decompress(committed))   # the same JSON on any machine
+        self.assertEqual(packed[:10], committed[:10])       # the same gzip header: level 9, no time stamp
+        if "zlib-ng" not in zlib.ZLIB_RUNTIME_VERSION:      # another zlib packs the same JSON into other bytes
+            self.assertEqual(packed, committed)
+
+    def test_the_hashes_in_the_data_readme(self):
+        text = (REAL_LOG.parent / "README.md").read_text(encoding="utf-8")
+        packed = REAL_LOG.read_bytes()
+        self.assertIn(hashlib.sha256(packed).hexdigest(), text)
+        self.assertIn(hashlib.sha256(gzip.decompress(packed)).hexdigest(), text)
 
     def test_mined_scenarios_equal_scenarios_cut_one_by_one(self):
         r = real_replay()

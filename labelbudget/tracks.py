@@ -125,8 +125,10 @@ def dump_log(log: Log, path: Path, digits: int = 2) -> None:
     text = json.dumps(doc, separators=(",", ":"), sort_keys=True, allow_nan=False)
     path = Path(path)
     if path.suffix == ".gz":
-        with open(path, "wb") as raw:  # mtime=0 and no file name in the header: same bytes on every run
-            with gzip.GzipFile(filename="", mode="wb", fileobj=raw, mtime=0) as out:
+        # Level 9, no time stamp and no file name in the header: the same bytes on every run. The level is
+        # spelled out because Python 3.15 lowered gzip's default from 9 to 6.
+        with open(path, "wb") as raw:
+            with gzip.GzipFile(filename="", mode="wb", fileobj=raw, compresslevel=9, mtime=0) as out:
                 out.write(text.encode("utf-8"))
     else:
         path.write_text(text + "\n", encoding="utf-8")

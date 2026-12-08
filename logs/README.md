@@ -87,10 +87,18 @@ python3 -m labelbudget ngsim us101_part*.csv --name us101 --out logs/us101.json.
   --source "query=location='us-101' AND global_time >= 1118847279700 AND global_time < 1118847579700"
 ```
 
-The command writes the same bytes every time for the same rows. The committed file's SHA-256 is
+The command writes the same bytes on every run for the same rows: gzip level 9, with no time
+stamp and no file name in the header. The committed file's SHA-256 is
 
 ```
 ed83d82b359bcfbe6b1a1c283915b7ab5fcdb0a95277420a4f11c5675ee2f688
+```
+
+A Python built on a different zlib (zlib-ng, for example) packs the same JSON into different
+bytes. In that case compare the unpacked file (`gzip -dc logs/us101.json.gz | shasum -a 256`):
+
+```
+e8a66d0f5b6b72f9ed09fd2cdb7acb6d4ac201779b8fb2e0327a4e48b7f31ded
 ```
 
 After rebuilding, refresh the page's copy: `python3 -m labelbudget.replay_site docs/replay-data.js`.
