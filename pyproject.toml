@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "labelbudget"
+version = "0.3.0"
+description = "How much label error can an evaluation check absorb before its pass/fail flips?"
+readme = "README.md"
+requires-python = ">=3.9"
+dependencies = []
+
+[project.scripts]
+labelbudget = "labelbudget.cli:main"
+
+[tool.setuptools]
+packages = ["labelbudget"]

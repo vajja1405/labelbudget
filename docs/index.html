@@ -1,0 +1,581 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>labelbudget: how many label errors can an evaluation check absorb?</title>
+<meta name="description" content="Interactive companion to labelbudget, a small Python tool that finds how many label errors flip an evaluation check, what label quality the check needs, and how big a blind audit shows it. Synthetic data, plus a replay of recorded freeway traffic through modelled checks.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<style>
+:root {
+  color-scheme: light;
+  --page: #f6f6f4; --surface: #ffffff; --surface-2: #f1f1ee; --border: #e3e3df; --grid: #ececea;
+  --text: #191919; --text-2: #5f5f5f; --text-3: #8a8a8a;
+  --s1: #257de0; --s2: #f47230; --s3: #00b894;
+  --good: #0aac23; --good-text: #006c10; --warn: #fbb315; --bad: #dc3c3d; --bad-text: #b3261e;
+  --band: rgba(244, 114, 48, 0.08); --band-stroke: rgba(244, 114, 48, 0.35);
+  --code: #f1f1ee; --shadow: 0 1px 2px rgba(0,0,0,.04), 0 4px 16px rgba(0,0,0,.04);
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) {
+    color-scheme: dark;
+    --page: #111111; --surface: #191919; --surface-2: #222222; --border: #2e2e2e; --grid: #262626;
+    --text: #efefef; --text-2: #a6a6a6; --text-3: #7a7a7a;
+    --s1: #338ced; --s2: #e76624; --s3: #00a888;
+    --good: #0aac23; --good-text: #3ccf55; --warn: #fbb315; --bad: #eb6263; --bad-text: #ff8a85;
+    --band: rgba(231, 102, 36, 0.12); --band-stroke: rgba(231, 102, 36, 0.45);
+    --code: #222222; --shadow: none;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #111111; --surface: #191919; --surface-2: #222222; --border: #2e2e2e; --grid: #262626;
+  --text: #efefef; --text-2: #a6a6a6; --text-3: #7a7a7a;
+  --s1: #338ced; --s2: #e76624; --s3: #00a888;
+  --good: #0aac23; --good-text: #3ccf55; --warn: #fbb315; --bad: #eb6263; --bad-text: #ff8a85;
+  --band: rgba(231, 102, 36, 0.12); --band-stroke: rgba(231, 102, 36, 0.45);
+  --code: #222222; --shadow: none;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 72px; }
+body { margin: 0; background: var(--page); color: var(--text); font: 16px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif; -webkit-font-smoothing: antialiased; }
+a { color: var(--s1); text-decoration: none; } a:hover { text-decoration: underline; }
+code, pre, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.88em; }
+code { background: var(--code); padding: 1px 5px; border-radius: 4px; }
+pre { background: var(--code); padding: 14px 16px; border-radius: 10px; overflow-x: auto; line-height: 1.5; margin: 0; }
+pre code { background: none; padding: 0; }
+.num { font-variant-numeric: tabular-nums; }
+.wrap { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+
+/* header */
+.top { position: sticky; top: 0; z-index: 20; background: color-mix(in srgb, var(--page) 88%, transparent); backdrop-filter: saturate(1.4) blur(10px); -webkit-backdrop-filter: saturate(1.4) blur(10px); border-bottom: 1px solid var(--border); }
+.top .wrap { display: flex; align-items: center; gap: 20px; height: 56px; }
+.brand { font-weight: 700; letter-spacing: -0.01em; color: var(--text); display: flex; align-items: center; gap: 8px; }
+.brand:hover { text-decoration: none; }
+.brand svg { width: 22px; height: 22px; }
+.top nav { display: flex; gap: 16px; font-size: 14px; flex: 1; overflow-x: auto; scrollbar-width: none; }
+.top nav a { color: var(--text-2); white-space: nowrap; }
+.top nav a:hover { color: var(--text); text-decoration: none; }
+.iconbtn { border: 1px solid var(--border); background: var(--surface); color: var(--text); border-radius: 8px; height: 32px; padding: 0 10px; font: inherit; font-size: 13px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.iconbtn:hover { border-color: var(--text-3); text-decoration: none; }
+.banner { background: var(--surface-2); border-bottom: 1px solid var(--border); font-size: 13px; color: var(--text-2); }
+.banner .wrap { padding-top: 7px; padding-bottom: 7px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.pill { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; letter-spacing: .02em; text-transform: uppercase; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); color: var(--text); }
+
+/* hero */
+.hero { padding: 64px 0 24px; }
+.eyebrow { font-size: 13px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--text-2); margin: 0 0 12px; }
+h1 { font-size: clamp(32px, 4.6vw, 52px); line-height: 1.08; letter-spacing: -0.025em; margin: 0 0 18px; max-width: 900px; }
+.lead { font-size: clamp(17px, 1.6vw, 20px); color: var(--text-2); max-width: 780px; margin: 0 0 32px; }
+.tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.tile { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 20px; box-shadow: var(--shadow); }
+.tile .big { font-size: 38px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.1; }
+.tile p { margin: 8px 0 0; color: var(--text-2); font-size: 15px; }
+.hero-cta { margin-top: 24px; display: flex; gap: 12px; flex-wrap: wrap; }
+.btn { display: inline-flex; align-items: center; gap: 8px; padding: 10px 16px; border-radius: 10px; font-weight: 600; font-size: 15px; border: 1px solid var(--border); background: var(--surface); color: var(--text); }
+.btn.primary { background: var(--text); color: var(--page); border-color: var(--text); }
+.btn:hover { text-decoration: none; filter: brightness(1.05); }
+
+/* sections */
+section.block { padding: 56px 0 8px; }
+h2 { font-size: clamp(24px, 2.6vw, 32px); letter-spacing: -0.02em; line-height: 1.2; margin: 0 0 10px; }
+h3 { font-size: 17px; margin: 0 0 8px; }
+.intro { color: var(--text-2); font-size: 17px; max-width: 820px; margin: 0 0 24px; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 20px; box-shadow: var(--shadow); min-width: 0; }
+.grid2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
+.grid-side { display: grid; grid-template-columns: minmax(280px, 360px) minmax(0, 1fr); gap: 16px; align-items: start; }
+.note { font-size: 14px; color: var(--text-2); }
+.small { font-size: 13px; color: var(--text-3); }
+.takeaway { border-left: 3px solid var(--text); padding: 4px 0 4px 14px; margin: 18px 0 0; font-size: 16px; max-width: 900px; }
+
+/* controls */
+.controls { display: flex; flex-wrap: wrap; gap: 18px 28px; align-items: end; margin-bottom: 16px; }
+.control { display: flex; flex-direction: column; gap: 6px; min-width: 220px; }
+.control > label, .control > .label { font-size: 13px; font-weight: 600; color: var(--text-2); }
+.control output, .valueout { font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; }
+input[type="range"] { width: 100%; accent-color: var(--text); height: 24px; }
+.seg { display: inline-flex; max-width: 100%; border: 1px solid var(--border); border-radius: 10px; padding: 3px; background: var(--surface-2); gap: 2px; flex-wrap: wrap; }
+.seg input { position: absolute; opacity: 0; pointer-events: none; }
+.seg label { padding: 6px 12px; border-radius: 7px; font-size: 14px; cursor: pointer; color: var(--text-2); display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
+.seg input:checked + label { background: var(--surface); color: var(--text); box-shadow: 0 1px 2px rgba(0,0,0,.12); font-weight: 600; }
+.seg input:focus-visible + label { outline: 2px solid var(--s1); outline-offset: 1px; }
+.swatch { width: 10px; height: 10px; border-radius: 50%; display: inline-block; flex: none; }
+.field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
+.field label, .field .label { font-size: 13px; font-weight: 600; color: var(--text-2); }
+.field input[type="number"], .field select { font: inherit; font-size: 15px; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); color: var(--text); width: 100%; }
+.row2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+
+/* verdict cards */
+.verdict { display: flex; flex-direction: column; gap: 10px; }
+.verdict .head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.verdict .name { font-weight: 700; }
+.verdict .req { font-size: 13px; color: var(--text-3); }
+.verdict .value { font-size: 40px; font-weight: 700; letter-spacing: -0.02em; line-height: 1; }
+.verdict .line { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 14px; color: var(--text-2); }
+.chip { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text); }
+.status { display: inline-flex; align-items: center; gap: 7px; font-weight: 700; font-size: 15px; }
+.status .ico { width: 20px; height: 20px; border-radius: 50%; display: inline-grid; place-items: center; color: #fff; font-size: 12px; line-height: 1; flex: none; }
+.status.ok .ico { background: var(--good); } .status.ok { color: var(--good-text); }
+.status.bad .ico { background: var(--bad); } .status.bad { color: var(--bad-text); }
+.status.warn .ico { background: var(--warn); color: #191919; } .status.warn { color: var(--text); }
+
+/* charts */
+.chart { position: relative; }
+.chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+.chart text { fill: var(--text-2); font-size: 12px; font-family: inherit; }
+.chart .axis line, .chart .axis path { stroke: var(--border); }
+.chart .gridline { stroke: var(--grid); }
+.chart .title { fill: var(--text); font-weight: 700; font-size: 13px; }
+.tip { position: absolute; pointer-events: none; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 6px 24px rgba(0,0,0,.14); padding: 10px 12px; font-size: 13px; line-height: 1.45; min-width: 180px; opacity: 0; transition: opacity .08s; z-index: 5; color: var(--text); }
+.tip.on { opacity: 1; }
+.tip .t { font-weight: 700; margin-bottom: 4px; }
+.tip .r { display: flex; align-items: center; gap: 8px; justify-content: space-between; }
+.tip .r span:first-child { display: inline-flex; align-items: center; gap: 6px; color: var(--text-2); }
+.legend { display: flex; gap: 8px 18px; flex-wrap: wrap; font-size: 13px; color: var(--text-2); margin: 4px 0 8px; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend .dash { width: 18px; height: 0; border-top: 2px dashed var(--text-2); display: inline-block; }
+details.table { margin-top: 12px; }
+details.table summary { cursor: pointer; font-size: 14px; color: var(--text-2); }
+details.table table { border-collapse: collapse; font-size: 13px; margin-top: 10px; width: 100%; font-variant-numeric: tabular-nums; }
+details.table th, details.table td { border-bottom: 1px solid var(--border); padding: 4px 8px; text-align: right; }
+details.table th:first-child, details.table td:first-child { text-align: left; }
+.tablewrap { overflow-x: auto; }
+
+/* scene */
+.scene-bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
+.stepper { display: inline-flex; align-items: center; gap: 8px; }
+.stepper button { width: 34px; height: 34px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); color: var(--text); cursor: pointer; font-size: 15px; }
+.stepper button:hover { border-color: var(--text-3); }
+.scene svg text { font-size: 12px; }
+.glyph-legend { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 8px 18px; font-size: 13px; color: var(--text-2); margin-top: 12px; }
+.glyph-legend div { display: flex; gap: 8px; align-items: center; }
+.glyph-legend svg { flex: none; }
+.callout { margin-top: 12px; font-size: 15px; }
+
+/* outputs */
+.outs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 14px; }
+.out { background: var(--surface-2); border-radius: 10px; padding: 12px 14px; }
+.out .k { font-size: 12px; color: var(--text-2); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+.out .v { font-size: 26px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.out .s { font-size: 13px; color: var(--text-2); }
+.explain p { margin: 0 0 8px; }
+.cli { margin-top: 12px; }
+.presets { display: flex; gap: 8px; flex-wrap: wrap; margin: 2px 0 14px; }
+.presetgroup > .label { display: block; font-size: 13px; font-weight: 600; color: var(--text-2); margin-bottom: 4px; }
+.presetgroup .tag { font-weight: 400; color: var(--text-3); }
+.outs.four { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.presets button { font: inherit; font-size: 13px; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); color: var(--text); cursor: pointer; }
+.presets button[aria-pressed="true"] { border-color: var(--text); font-weight: 600; }
+.slider-row { margin-bottom: 14px; }
+.slider-row .top-line { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; font-weight: 600; color: var(--text-2); }
+.slider-row .hint { font-size: 12px; color: var(--text-3); }
+.statusline { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+.assume { font-size: 13px; color: var(--text-2); background: var(--surface-2); border-radius: 8px; padding: 8px 10px; margin-bottom: 14px; }
+
+/* audit */
+.counts { display: flex; gap: 18px; flex-wrap: wrap; margin: 4px 0 10px; }
+.drawdetail { margin-top: 12px; }
+.drawdetail pre { white-space: pre-wrap; }
+
+/* replay */
+.strip { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 16px; padding: 12px 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--text); font-size: 15px; box-shadow: var(--shadow); }
+.strip:hover { text-decoration: none; border-color: var(--text-3); }
+.strip .go { margin-left: auto; color: var(--text-2); }
+.prov { display: grid; gap: 8px; font-size: 14px; color: var(--text-2); margin: 0 0 4px; max-width: 900px; }
+.prov > div { display: flex; gap: 10px; align-items: baseline; }
+.prov .pill { flex: none; }
+.transport { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 240px; max-width: 520px; }
+.transport input[type="range"] { flex: 1; min-width: 80px; }
+.transport .num { min-width: 44px; text-align: right; font-size: 14px; color: var(--text-2); }
+#rp-road svg { user-select: none; -webkit-user-select: none; touch-action: manipulation; }
+.live { font-size: 13px; color: var(--text-2); margin: 8px 0 0; min-height: 3em; }
+.labelbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 6px; font-size: 13px; color: var(--text-2); }
+.labelbar button { font: inherit; font-size: 13px; padding: 5px 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); color: var(--text); cursor: pointer; }
+.labelbar button:hover { border-color: var(--text-3); }
+.labelbar button[aria-pressed="true"] { border: 1.5px dashed var(--s2); color: var(--text-2); text-decoration: line-through; }
+.labelbar button.reset { background: var(--surface-2); }
+.verdict .story { margin: 0; font-size: 15px; color: var(--text); }
+.verdict .hint { margin: 0; font-size: 14px; color: var(--text-2); }
+.card > h3 { margin-bottom: 10px; }
+.legend .mark { display: inline-block; flex: none; }
+.legend .dots { width: 18px; height: 0; border-top: 2px dotted var(--text-2); }
+
+/* method */
+.steps { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.steps .card h3 { display: flex; gap: 10px; align-items: baseline; }
+.steps .card h3 .n { color: var(--text-3); font-weight: 600; }
+.formula { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 14px; background: var(--code); border-radius: 8px; padding: 8px 10px; margin: 8px 0; overflow-x: auto; white-space: nowrap; }
+ul.tight { margin: 8px 0 0; padding-left: 20px; } ul.tight li { margin: 4px 0; }
+footer { margin-top: 72px; border-top: 1px solid var(--border); padding: 28px 0 48px; color: var(--text-2); font-size: 14px; }
+footer .wrap { display: flex; gap: 16px; justify-content: space-between; flex-wrap: wrap; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+:focus-visible { outline: 2px solid var(--s1); outline-offset: 2px; }
+
+@media (max-width: 860px) {
+  .tiles, .grid2, .grid-side, .outs, .steps { grid-template-columns: minmax(0, 1fr); }
+  .control { min-width: 0; width: 100%; }
+  .seg label { white-space: normal; }
+  .top nav { display: none; }
+  .hero { padding-top: 40px; }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .tip { transition: none; } }
+@media (forced-colors: active) { .swatch, .status .ico { forced-color-adjust: none; } }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="#top" aria-label="labelbudget, back to top">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><rect x="7" y="9" width="6" height="6" rx="1" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="2 2"/><circle cx="16.5" cy="12" r="1.8" fill="currentColor"/></svg>
+      labelbudget
+    </a>
+    <nav aria-label="Sections">
+      <a href="#demo">Demo</a><a href="#scene">In a frame</a><a href="#replay">Real traffic</a><a href="#need">Need</a><a href="#review">Review planner</a><a href="#audit">Audit</a><a href="#method">Method</a>
+    </nav>
+    <button class="iconbtn" id="theme" type="button" aria-label="Switch between light and dark theme">◐ Theme</button>
+    <a class="iconbtn" href="https://github.com/vajja1405/labelbudget">GitHub</a>
+  </div>
+</header>
+<div class="banner" role="note">
+  <div class="wrap"><span class="pill">Synthetic data</span><span id="banner-text">Made-up highway scenes, detector and thresholds. Not real results.</span><span class="pill">Recorded traffic</span><span>One section replays real freeway trajectories. Its planner, checks and label misses are models.</span></div>
+</div>
+
+<main id="top">
+<div class="wrap">
+
+<section class="hero" aria-labelledby="hero-title">
+  <p class="eyebrow">Evaluation labels are the answer key</p>
+  <h1 id="hero-title">How many missing labels can an evaluation check absorb before its verdict is wrong?</h1>
+  <p class="lead">labelbudget plants label errors into evaluation labels, finds where a check's pass/fail flips, says what label quality the check needs, and sizes the blind audit that would show it. Then it asks the same question of recorded freeway traffic. Every number below comes from the Python tool, or from a JavaScript port of it that the tests check against Python.</p>
+  <div class="tiles">
+    <div class="tile"><div class="big num" id="tile-flip">3.94%</div><p>of labels missing, all on objects the model also missed, turn a failing far-range recall check into a <b>PASS</b>. Nothing else moves.</p></div>
+    <div class="tile"><div class="big num" id="tile-need">98.94%</div><p>label recall in the slice is what a <b>PASS at 0.94</b> against a 0.93 bar needs before you can trust it.</p></div>
+    <div class="tile"><div class="big num" id="tile-audit">281</div><p>blindly re-labelled objects with zero misses show that label recall at 95% confidence.</p></div>
+  </div>
+  <div class="hero-cta">
+    <a class="btn primary" href="#demo">Try it</a>
+    <a class="btn" href="#replay">See it on real traffic</a>
+    <a class="btn" href="https://github.com/vajja1405/labelbudget">Read the code</a>
+  </div>
+  <a class="strip" href="#replay"><span class="pill">Real traffic</span><span id="strip-text">Scenarios cut from a recorded freeway: take away one vehicle's label and a failing run passes.</span><span class="go" aria-hidden="true">Jump to it →</span></a>
+</section>
+
+<section class="block" id="demo" aria-labelledby="demo-title">
+  <h2 id="demo-title">Same share of missing labels, opposite verdicts</h2>
+  <p class="intro" id="demo-intro">The check: recall ≥ 0.93 for cars, trucks and motorcycles in the ego lane at 150–250 m. On complete labels the model's recall there is 0.893, so the check should fail. Now take labels away.</p>
+  <div class="card">
+    <div class="controls">
+      <div class="control" style="flex:1; min-width:260px">
+        <label for="rate">Labels missing in the slice: <output id="rate-out" for="rate">4.00%</output></label>
+        <input type="range" id="rate" min="0" max="24" step="1" value="16" aria-describedby="rate-hint">
+        <span class="small" id="rate-hint">0% to 6%, in steps of 0.25%</span>
+      </div>
+      <div class="control">
+        <span class="label" id="where-label">Where the missing labels are</span>
+        <div class="seg" role="radiogroup" aria-labelledby="where-label">
+          <input type="radio" name="where" id="w0" value="0.0"><label for="w0"><span class="swatch" style="background:var(--s1)"></span>At random</label>
+          <input type="radio" name="where" id="w5" value="0.5"><label for="w5"><span class="swatch" style="background:var(--s3)"></span>Half on model misses</label>
+          <input type="radio" name="where" id="w1" value="1.0" checked><label for="w1"><span class="swatch" style="background:var(--s2)"></span>All on model misses</label>
+        </div>
+      </div>
+    </div>
+    <div class="grid2" aria-live="polite">
+      <div class="card verdict" id="card-recall"></div>
+      <div class="card verdict" id="card-precision"></div>
+    </div>
+    <p class="takeaway" id="demo-takeaway"></p>
+  </div>
+  <div class="card" style="margin-top:16px">
+    <div class="legend" id="sweep-legend"></div>
+    <div class="grid2">
+      <div class="chart" id="chart-recall"></div>
+      <div class="chart" id="chart-precision"></div>
+    </div>
+    <p class="small" id="sweep-caption"></p>
+    <details class="table"><summary>Show the numbers</summary><div class="tablewrap" id="sweep-table"></div></details>
+  </div>
+</section>
+
+<section class="block" id="scene" aria-labelledby="scene-title">
+  <h2 id="scene-title">What a missing label looks like</h2>
+  <p class="intro">Single synthetic frames from above: the ego car on the left, range to the right, four lanes. The shaded band is the check's slice. These frames come from the 4% cells of the sweep above.</p>
+  <div class="card scene">
+    <div class="scene-bar">
+      <div class="seg" role="radiogroup" aria-label="Kind of missing label">
+        <input type="radio" name="scen" id="sc-shared" value="shared" checked><label for="sc-shared"><span class="swatch" style="background:var(--s2)"></span>Misses on model misses</label>
+        <input type="radio" name="scen" id="sc-random" value="random"><label for="sc-random"><span class="swatch" style="background:var(--s1)"></span>Random misses</label>
+      </div>
+      <div class="stepper">
+        <button type="button" id="prev" aria-label="Previous frame">◀</button>
+        <span class="num" id="frame-label" aria-live="polite">Frame 1 of 6</span>
+        <button type="button" id="next" aria-label="Next frame">▶</button>
+      </div>
+    </div>
+    <div class="chart" id="scene-svg"></div>
+    <p class="callout" id="scene-callout"></p>
+    <div class="glyph-legend" id="glyph-legend"></div>
+  </div>
+</section>
+
+<section class="block" id="evidence" aria-labelledby="evidence-title">
+  <h2 id="evidence-title">Is this a real problem?</h2>
+  <p class="intro">Three published findings sit behind the demo. None of them is about this tool, and only the first is about driving data.</p>
+  <div class="tiles">
+    <div class="tile"><div class="big num">+430 / −41</div><p><b>Answer keys miss objects, mostly the hard ones.</b> Three researchers re-annotated 97 KITTI validation images, picked by detector uncertainty. They added 430 boxes and removed 41. The added ones were mostly cars that were occluded, far away or cut off by the image edge. <a href="https://arxiv.org/abs/2605.12303">Kassem Sbeyti et al., 2026, preprint</a></p></div>
+    <div class="tile"><div class="big num">70.5 → 63.7</div><p><b>Completing the labels moves the score.</b> When COCO images were re-annotated more completely, measured recall (AR10) fell for all six detectors tested. These are Grounding DINO's numbers. <a href="https://arxiv.org/abs/2609.21822v1">Penquitt et al., 2026, preprint</a></p></div>
+    <div class="tile"><div class="big num">58% vs 74%</div><p><b>Reviewing a draft does not recover everything it left out.</b> Clinicians shown pre-filled suggestions annotated a median 58% of the spans the suggestions missed. Clinicians working without them: 74%. <a href="https://arxiv.org/abs/2103.04725">Levy et al., CHI 2021</a></p></div>
+  </div>
+  <p class="takeaway">What nothing public measures for driving data: how often an auto-labeler's misses are the model's misses too, and how much harder those are for a reviewer to find. The <a href="#review">review planner</a> takes both as inputs, and the <a href="#audit">blind audit</a> is how to measure them.</p>
+</section>
+
+<section class="block" id="replay" aria-labelledby="replay-title">
+  <p class="eyebrow">Recorded traffic, modelled test</p>
+  <h2 id="replay-title">The same question on real traffic</h2>
+  <p class="intro" id="replay-intro">Five minutes of a Los Angeles freeway, recorded from a rooftop. Every vehicle that keeps its lane for ten seconds becomes a test scenario, two checks run on each one, and then labels are taken away.</p>
+  <div class="prov" role="note">
+    <div><span class="pill">Recorded</span><span id="rp-credit">Vehicle trajectories: NGSIM US-101, U.S. Department of Transportation, Federal Highway Administration, CC BY-SA 3.0.</span></div>
+    <div><span class="pill">Modelled</span><span>The planner, both checks, the planted hazard and the missing labels are models. Nothing here is a result about a real driving system.</span></div>
+  </div>
+
+  <div class="card" style="margin-top:16px">
+    <h3>Replay one scenario, then take a label away</h3>
+    <div class="scene-bar">
+      <div class="seg" role="radiogroup" aria-label="Example scenario" id="rp-examples"></div>
+    </div>
+    <div class="scene-bar">
+      <div class="seg" role="radiogroup" aria-label="Check">
+        <input type="radio" name="rp-check" id="rp-check-following" value="following" checked><label for="rp-check-following">Following check</label>
+        <input type="radio" name="rp-check" id="rp-check-hazard" value="hazard"><label for="rp-check-hazard">Hazard check</label>
+      </div>
+      <div class="transport">
+        <button type="button" class="iconbtn" id="rp-play">▶ Play</button>
+        <input type="range" id="rp-time" min="0" max="99" step="1" value="0" aria-label="Time in the scenario">
+        <span class="num" id="rp-clock">0.0 s</span>
+      </div>
+    </div>
+    <p class="note" id="rp-about"></p>
+    <div class="chart" id="rp-road"></div>
+    <p class="live num" id="rp-live"></p>
+    <div class="labelbar" id="rp-labels" role="group" aria-label="Labels this run depends on"></div>
+    <div class="grid2" style="margin-top:14px">
+      <div class="card verdict" id="rp-verdict" aria-live="polite"></div>
+      <div>
+        <div class="legend" id="rp-legend"></div>
+        <div class="chart" id="rp-chart"></div>
+        <div class="chart" id="rp-chart2"></div>
+        <p class="small" id="rp-chart-caption"></p>
+      </div>
+    </div>
+    <div class="glyph-legend" id="rp-glyphs"></div>
+  </div>
+
+  <div class="card" style="margin-top:16px">
+    <h3>The same misses across the whole suite</h3>
+    <p class="note" id="rp-miss-intro"></p>
+    <div class="legend" id="rp-miss-legend"></div>
+    <div class="grid2">
+      <div class="chart" id="rp-miss-following"></div>
+      <div class="chart" id="rp-miss-hazard"></div>
+    </div>
+    <p class="takeaway" id="rp-miss-takeaway"></p>
+    <div class="legend" id="rp-rep-legend" style="margin-top:22px"></div>
+    <div class="grid2">
+      <div class="chart" id="rp-rep-following"></div>
+      <div class="chart" id="rp-rep-hazard"></div>
+    </div>
+    <p class="takeaway" id="rp-rep-takeaway"></p>
+    <details class="table"><summary>Show the numbers</summary><div class="tablewrap" id="rp-miss-table"></div></details>
+  </div>
+
+  <div class="card" style="margin-top:16px">
+    <h3>Where the labels that decide a result sit</h3>
+    <p class="note" id="rp-scope-intro"></p>
+    <div class="controls">
+      <div class="control">
+        <span class="label" id="rp-region-label">Region to check hardest</span>
+        <div class="seg" role="radiogroup" aria-labelledby="rp-region-label" id="rp-region"></div>
+      </div>
+      <div class="control">
+        <span class="label" id="rp-reach-label">Reach</span>
+        <div class="seg" role="radiogroup" aria-labelledby="rp-reach-label" id="rp-reach"></div>
+      </div>
+    </div>
+    <div class="outs" id="rp-scope-outs" aria-live="polite"></div>
+    <div class="legend" id="rp-scope-legend"></div>
+    <div class="chart" id="rp-scope"></div>
+    <p class="small" id="rp-scope-caption"></p>
+    <p class="takeaway" id="rp-scope-takeaway"></p>
+    <details class="table"><summary>Show the numbers</summary><div class="tablewrap" id="rp-scope-table"></div></details>
+  </div>
+
+  <div class="grid2" style="margin-top:16px">
+    <div class="card"><h3>How the replay works</h3>
+      <ul class="tight note">
+        <li><b>Scenarios.</b> <span id="rp-how-scenarios">Every car or truck that keeps its lane for a 10 s window is the ego of one scenario, together with every vehicle that comes within 120 m of it.</span></li>
+        <li><b>Following check, closed loop.</b> The ego keeps its recorded path across the road and the Intelligent Driver Model (Treiber, Hennecke and Helbing, 2000, with that paper's parameters and braking capped at 9 m/s²) sets its speed. Everyone else replays the recording. A run passes with no at-fault collision, time to collision of at least 1.5 s and braking of at most 4.05 m/s².</li>
+        <li><b>Hazard check, open loop.</b> A 0.6 m hazard sits in the ego's lane where the recorded ego is 5 s later. The planner takes the first gap in a next lane with nobody alongside and nobody asked to brake harder than 4.05 m/s²: not the ego, and not the vehicle that would be behind it. Bounding the braking of the vehicle behind is the safety criterion of the MOBIL lane-change model (Kesting, Treiber and Helbing, 2007, which uses 4 m/s²). If no gap comes, the ego drives over the hazard and the run fails.</li>
+        <li><b>Missing labels.</b> A vehicle without a label does not exist for the planner, or for the check. Whole tracks are removed.</li>
+        <li><b>Checked.</b> The page's simulator is a JavaScript port. The test suite runs it against the Python package on these scenarios, with labels removed one at a time and in groups.</li>
+      </ul></div>
+    <div class="card"><h3>Limits of this section</h3>
+      <ul class="tight note">
+        <li>One freeway section about 640 m long, and five minutes of one morning's rush hour. Not a sample of driving.</li>
+        <li>The planner is a textbook car-following model. It brakes hard for cut-ins that the recorded drivers handled, so these failures say nothing about a real planner.</li>
+        <li id="rp-limit-drift">Other vehicles do not react to the simulated ego. Runs that end in a side or rear contact are set aside as replay artefacts.</li>
+        <li>Boxes are axis-aligned, and a vehicle counts as in the ego's path as soon as the two boxes overlap across the road.</li>
+        <li>The hazard is planted, not observed. The lane change is judged at the moment it is chosen and is drawn, not simulated: no straddling, no slowing down to make a gap, no curve, no vehicle dynamics.</li>
+        <li>The sideways move is taken to last 4 s, the short end of measured lane changes. The README repeats the run with 6 s; the pattern holds.</li>
+        <li>A missing label removes a whole track. Late starts, dropped frames and misplaced boxes are not modelled. “Lane changers first” is a stress case, not a claim about real errors.</li>
+        <li>In these runs a missing label never created a failure in the hazard check. It can: with the nearest vehicle gone, the planner reads the next one.</li>
+      </ul></div>
+  </div>
+</section>
+
+<section class="block" id="need" aria-labelledby="need-title">
+  <h2 id="need-title">What label quality does a check need?</h2>
+  <p class="intro">From two numbers a model owner already has, the measured value and the pass bar, <code>need</code> works out how many missing labels the verdict can absorb, what label recall that means, and how big a blind audit would show it.</p>
+  <div class="grid-side">
+    <form class="card" id="need-form" onsubmit="return false">
+      <div class="field"><span class="label" id="nm-label">Metric</span>
+        <div class="seg" role="radiogroup" aria-labelledby="nm-label">
+          <input type="radio" name="nm" id="nm-r" value="recall" checked><label for="nm-r">Recall</label>
+          <input type="radio" name="nm" id="nm-p" value="precision"><label for="nm-p">Precision</label>
+        </div>
+      </div>
+      <div class="row2">
+        <div class="field"><label for="n-measured">Measured</label><input type="number" id="n-measured" min="0" max="1" step="0.001" value="0.94"></div>
+        <div class="field"><label for="n-min">Pass bar (min)</label><input type="number" id="n-min" min="0" max="1" step="0.001" value="0.93"></div>
+      </div>
+      <div class="field"><label for="n-overlap">Where the missing labels are</label>
+        <select id="n-overlap">
+          <option value="" selected>Worst case for this metric</option>
+          <option value="1">All on objects the model also missed</option>
+          <option value="0.75">75% on model misses, the rest at random</option>
+          <option value="0.5">Half on model misses, the rest at random</option>
+          <option value="0.25">25% on model misses, the rest at random</option>
+          <option value="0">At random</option>
+        </select>
+      </div>
+      <div class="row2">
+        <div class="field"><label for="n-conf">Confidence</label>
+          <select id="n-conf"><option value="0.9">90%</option><option value="0.95" selected>95%</option><option value="0.99">99%</option></select>
+        </div>
+        <div class="field"><label for="n-opf">Objects in slice per frame</label><input type="number" id="n-opf" min="0.01" step="0.0001" value="0.7875"></div>
+      </div>
+    </form>
+    <div class="card">
+      <div id="need-out"></div>
+      <div class="chart" id="need-chart" style="margin-top:8px"></div>
+      <p class="small" id="need-chart-caption"></p>
+    </div>
+  </div>
+</section>
+
+<section class="block" id="review" aria-labelledby="review-title">
+  <h2 id="review-title">Plan the review of auto-labels</h2>
+  <p class="intro">Evaluation labels can be drafted by an auto-labeler and then reviewed by people. If the auto-labeler shares the model's blind spots, the labels it misses are the silent kind. How much of the draft's misses does review have to catch for the check above to keep its right answer? And what if review finds the misses the model also missed less often than the others? Then what review leaves behind is exactly the kind that inflates recall.</p>
+  <div class="grid-side">
+    <div class="card" id="review-form">
+      <div class="assume"><b>A planning model, not a measurement.</b> Every input is an assumption you choose. The starting values are illustrative. Measure the real values with a blind audit.</div>
+      <div class="slider-row"><div class="top-line"><label for="rv-r">Model's true recall in the slice</label><output class="valueout" id="rv-r-out"></output></div><input type="range" id="rv-r" min="0.8" max="0.99" step="0.001"><div class="hint">Default from the synthetic data: 1,407 of 1,575 objects</div></div>
+      <div class="slider-row"><div class="top-line"><label for="rv-t">Pass bar</label><output class="valueout" id="rv-t-out"></output></div><input type="range" id="rv-t" min="0.8" max="0.99" step="0.005"></div>
+      <div class="slider-row"><div class="top-line"><label for="rv-a">Auto-labeler recall (draft contains)</label><output class="valueout" id="rv-a-out"></output></div><input type="range" id="rv-a" min="0.8" max="1" step="0.005"></div>
+      <div class="slider-row"><div class="top-line"><label for="rv-s">Shared blind spots</label><output class="valueout" id="rv-s-out"></output></div><input type="range" id="rv-s" min="0" max="1" step="0.05"><div class="hint">0 = the draft misses objects independently of the model; 1 = it misses the same objects</div></div>
+      <div class="slider-row"><div class="top-line"><label for="rv-c">Review catches, of the draft's misses</label><output class="valueout" id="rv-c-out"></output></div><input type="range" id="rv-c" min="0" max="1" step="0.01"><div class="hint" id="rv-c-hint">With the next slider below 1×, this is the rate on misses of objects the model found</div></div>
+      <div class="slider-row"><div class="top-line"><label for="rv-h">…and of the misses the model also missed</label><output class="valueout" id="rv-h-out"></output></div><input type="range" id="rv-h" min="0" max="1" step="0.05"><div class="hint">1× = review finds them as well as the others. Below 1×, they are harder to find, as small and distant objects tend to be</div></div>
+      <div class="presetgroup"><span class="label" id="pre-style-label">Review style <span class="tag">sets the catch rate</span></span>
+        <div class="presets" role="group" aria-labelledby="pre-style-label">
+          <button type="button" id="pre-shown" aria-pressed="false">Reviewer sees the draft</button>
+          <button type="button" id="pre-blind" aria-pressed="false">Blind second pass</button>
+        </div></div>
+      <div class="presetgroup"><span class="label" id="pre-shared-label">Blind spots <span class="tag">how far the draft's misses line up with the model's</span></span>
+        <div class="presets" role="group" aria-labelledby="pre-shared-label" id="pre-shared"></div></div>
+      <div class="presetgroup"><span class="label" id="pre-hard-label">The misses the model also missed <span class="tag">how well review finds them</span></span>
+        <div class="presets" role="group" aria-labelledby="pre-hard-label" id="pre-hard"></div></div>
+      <p class="small" id="preset-note"></p>
+    </div>
+    <div class="card">
+      <div id="review-out" aria-live="polite"></div>
+      <div class="chart" id="review-chart"></div>
+      <p class="small">Recall the check would see as review catches more of the draft's misses. The shaded part gives the wrong verdict. Lower the last slider and the line flattens, then rises: review removes the harmless misses and keeps the silent ones.</p>
+      <div class="cli"><pre><code id="review-cli"></code></pre></div>
+    </div>
+  </div>
+</section>
+
+<section class="block" id="audit" aria-labelledby="audit-title">
+  <h2 id="audit-title">Close the loop with a blind audit</h2>
+  <p class="intro" id="audit-intro">Suppose the labels really are missing 4% of these far vehicles, all of them objects the model also missed. The recall check now passes. A blind re-label of randomly chosen frames, done without the labels in view, measures the misses and corrects the recall.</p>
+  <div class="card">
+    <div class="controls">
+      <div class="control">
+        <span class="label" id="share-label">Share of frames re-labelled blind</span>
+        <div class="seg" role="radiogroup" aria-labelledby="share-label" id="share-seg"></div>
+      </div>
+    </div>
+    <div class="counts" id="audit-counts" aria-live="polite"></div>
+    <div class="legend" id="audit-legend"></div>
+    <div class="chart" id="audit-chart"></div>
+    <p class="small" id="audit-caption"></p>
+    <div class="drawdetail"><h3 id="draw-title">One draw</h3><pre><code id="draw-detail"></code></pre></div>
+  </div>
+</section>
+
+<section class="block" id="method" aria-labelledby="method-title">
+  <h2 id="method-title">How it works</h2>
+  <p class="intro">Four small ideas, each checked by tests. Everything on this page comes from the Python package; the calculators run a JavaScript port that the test suite checks against Python.</p>
+  <div class="steps">
+    <div class="card"><h3><span class="n">1</span>Plant, re-match, re-score</h3>
+      <p class="note">For each share of missing labels and each overlap, drop labels inside the check's slice in seeded trials, re-match only the frames that changed, and re-score the check. The overlap o says where misses land: round(o·k) of k misses go to objects the model also missed, the rest at random.</p></div>
+    <div class="card"><h3><span class="n">2</span>Closed forms</h3>
+      <p class="note">With a share m of the slice's objects missing from the labels, in expectation:</p>
+      <div class="formula">recall = r / (1 − o·m)&nbsp;&nbsp;&nbsp; precision = p·(1 − m) / (1 − o·m)</div>
+      <p class="note">Misses on model misses shrink recall's denominator but not its hits. So a failing check passes once m ≥ 1 − r/t, which is <span id="m-flip">3.94%</span> here.</p></div>
+    <div class="card"><h3><span class="n">3</span>Label quality a check needs</h3>
+      <p class="note">Solve for the m at which the verdict flips, for the worst kind of miss. The labels in the slice need label recall ≥ 1 − m. A blind audit shows it with zero misses in n objects:</p>
+      <div class="formula">n = ⌈ ln(1 − c) / ln(1 − m) ⌉ ≈ 3 / m at 95%</div>
+      <p class="note">This is the textbook zero-failure bound (the rule of three), not a new statistic.</p></div>
+    <div class="card"><h3><span class="n">4</span>Correct with an audit</h3>
+      <p class="note">A blind audit measures m and q, the share of those misses the model also missed. Then, for a recall check:</p>
+      <div class="formula">true recall = measured · (1 − m) + (1 − q) · m</div>
+      <p class="note">The page's range plugs the ends of the 95% Wilson intervals for m and q into that formula.</p></div>
+  </div>
+  <div class="grid2" style="margin-top:16px">
+    <div class="card"><h3>Limits</h3>
+      <ul class="tight note">
+        <li>Synthetic data: a straight 4-lane road, a toy detector, made-up thresholds. The detector's recall is illustrative, not comparable with any benchmark.</li>
+        <li>Evaluation labels only. Errors in training labels change the model itself, which needs ablations.</li>
+        <li>Frames are independent here; real 10 Hz frames are not, so sample whole sequences and audit more.</li>
+        <li>2D centres only: no box size, heading or tracking errors yet.</li>
+        <li>Audits are assumed blind and correct.</li>
+        <li>The review planner's inputs are assumptions. Only the catch rate has outside anchors, and they come from clinical text, not driving.</li>
+        <li>The <a href="#replay">real-traffic section</a> has its own limits, listed there.</li>
+      </ul></div>
+    <div class="card"><h3>Run it yourself</h3>
+      <p class="note">Python 3.9 or newer, standard library only, nothing to install.</p>
+      <pre><code>git clone https://github.com/vajja1405/labelbudget
+cd labelbudget
+python3 -m labelbudget demo
+python3 -m labelbudget replay
+python3 -m unittest</code></pre>
+      <p class="note" style="margin-top:10px">Built with Claude Code as an AI pair programmer.</p></div>
+  </div>
+</section>
+
+</div>
+</main>
+<footer>
+  <div class="wrap">
+    <span>labelbudget <span id="version">v0.3.0</span>. Synthetic data and modelled tests, not real results. Evaluation labels only. Traffic recording: NGSIM US-101, U.S. Department of Transportation, <a href="https://creativecommons.org/licenses/by-sa/3.0/">CC BY-SA 3.0</a>.</span>
+    <span><a href="https://github.com/vajja1405/labelbudget">Source on GitHub</a></span>
+  </div>
+</footer>
+<div class="tip" id="tip" role="presentation"></div>
+<script src="site-data.js"></script>
+<script src="lb.js"></script>
+<script src="app.js"></script>
+<script src="replay-data.js"></script>
+<script src="sim.js"></script>
+<script src="replay.js"></script>
+</body>
+</html>

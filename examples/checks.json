@@ -1,0 +1,16 @@
+{
+  "checks": [
+    {
+      "name": "far_ego_lane_recall",
+      "metric": "recall",
+      "min": 0.93,
+      "slice": {"lanes": [0], "range_m": [150, 250], "classes": ["car", "truck", "motorcycle"]}
+    },
+    {
+      "name": "far_ego_lane_precision",
+      "metric": "precision",
+      "min": 0.93,
+      "slice": {"lanes": [0], "range_m": [150, 250], "classes": ["car", "truck", "motorcycle"]}
+    }
+  ]
+}
