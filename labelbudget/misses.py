@@ -90,8 +90,11 @@ def miss_sweep(subjects: Sequence[Subject], rates: Sequence[float], trials: int 
       LANE_CHANGERS  the same *number* of labels is missing in each scenario, but they are taken
                      from the vehicles that change lanes first (lowest number first), then the rest.
 
-    The draws depend only on the seed, the trial, the scenario id and the label's position, so two
-    checks run on the same scenarios lose the same vehicle labels.
+    The draws depend only on the seed, the trial, the scenario id and the label's position, so at
+    RANDOM two checks run on the same scenarios lose the same vehicle labels. At LANE_CHANGERS the
+    number to take counts every label of the subject: the hazard check has one more per scenario,
+    the hazard's own, so when that label draws under the rate the hazard check can lose one vehicle
+    label more than the following check.
     """
     for placement in placements:
         if placement not in PLACEMENTS:

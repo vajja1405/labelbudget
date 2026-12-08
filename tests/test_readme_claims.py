@@ -1,5 +1,6 @@
 """Every number the README states is recomputed here, so the README cannot drift from the code."""
 import contextlib
+import dataclasses
 import io
 import math
 import re
@@ -12,12 +13,13 @@ from labelbudget.budget import find_budget
 from labelbudget.checks import check_from_dict
 from labelbudget.cli import DEFAULT_OVERLAPS, DEFAULT_RATES, DEMO_CHECKS, HEADLINE, SUBTITLE, main, parse_overlaps, \
     parse_rates, replay_subtitle
-from labelbudget.hazard import HazardConfig, build_hazard_suite
+from labelbudget.hazard import HAZARD, HazardConfig, build_hazard_suite
 from labelbudget.label_errors import SHIFT_FRACTION, count_for_rate
+from labelbudget.misses import miss_sweep
 from labelbudget.need import miss_budget, pct
 from labelbudget.pipeline import ReviewPlan
 from labelbudget.plot import budget_svg, replay_svg
-from labelbudget.sim import FAIL
+from labelbudget.sim import FAIL, PASS
 from labelbudget.suite import LANE_CHANGE
 from labelbudget.slices import stopping_distance_m
 from labelbudget.stats import zero_failure_sample_size
@@ -118,6 +120,11 @@ class ReadmeClaimsTest(unittest.TestCase):
         self.assertFalse(blind.seen_passes)
         self.claim(f"A blind second pass that catches 90% keeps the right FAIL at h = 0.5 (the check sees "
                    f"{blind.measured:.3f}).")
+        unaided = ReviewPlan(catch=0.74, hard_ratio=0.5, **base)   # Levy et al.'s clinicians without suggestions
+        self.assertTrue(unaided.seen_passes)
+        self.assertLess(0.74, 0.75)   # the 75.0% the same plan needs (checked word for word above)
+        self.claim(f"at 74%, the rate of the clinicians who worked without suggestions, review falls just short of "
+                   f"the 75.0% needed, and the check sees {unaided.measured:.3f} and passes.")
         h_min = blind.min_hard_ratio()
         self.claim(f"Below h = {h_min:.2f} no catch rate is enough.")
         self.assertEqual(ReviewPlan(catch=1.0, hard_ratio=h_min - 1e-6, **base).catch_rule()[0], "none")
@@ -157,7 +164,8 @@ class ReadmeClaimsTest(unittest.TestCase):
                     "37.2%", "60%", "75.0%", "90%",   # the review examples (checked above)
                     "0.5%",   # the sweep's grid step (DEFAULT_RATES)
                     "6%",     # the shift error's size (SHIFT_FRACTION)
-                    "5%", "10%", "5.4%", "12.5%", "47.5%", "6.6%", "0.023%", "1.4%", "9.6%"}   # ReplayClaimsTest
+                    "5%", "10%", "5.4%", "12.5%", "47.5%", "6.6%", "0.023%", "1.4%", "9.6%",   # ReplayClaimsTest
+                    "0.8%", "7.9%", "5.2%"}   # ReplayClaimsTest: tracks, and the hazard label never missing
         quoted = {"43%", "58%", "74%"}   # from the papers cited in "Is this a real problem?", not computed here
         printed = set()
         for out in (cli(*REVIEW), cli(*HARD), replay.format_report(real_report())):
@@ -192,8 +200,25 @@ class ReplayClaimsTest(unittest.TestCase):
                          (10.0, 120.0, ["car", "truck"]))
         self.claim("Every car or truck that keeps its lane through a 10 s window is the ego of one scenario, "
                    "together with every vehicle that comes within 120 m of it.")
-        self.claim(f"That gives {self.scenarios['used']:,} scenarios holding {self.scenarios['labels']:,} vehicle labels.")
-        self.claim(f"{self.follow['decisive_labels']} of {self.scenarios['labels']:,} vehicle labels can each turn")
+        sc = self.scenarios
+        self.assertEqual(sc["found"] - sc["start_breaks_check"] - sc["replay_artefact"], sc["used"])
+        self.claim(f"That gives {sc['found']:,} scenarios. {sc['start_breaks_check']} are left out because the check "
+                   f"already fails at the first step, before the planner has done anything, and "
+                   f"{sc['replay_artefact']} because the run on complete labels ends in a replay artefact. The "
+                   f"{sc['used']:,} that remain hold {sc['labels']:,} vehicle labels.")
+        f = self.follow
+        self.claim(f"replayed through two modelled checks, {f['failures_one_label_from_passing']} of the first check's "
+                   f"{f['fail']} failures pass when one particular vehicle label is removed")
+
+    def test_what_a_label_is(self):
+        suite = real_replay().suite
+        tracks = {(c.scenario.start, a.id) for c in suite.cases for a in c.scenario.agents}
+        self.assertEqual(sum(len(c.scenario.agents) for c in suite.cases), self.scenarios["labels"])
+        self.claim(f"same ten seconds of a vehicle's track sits in about {self.scenarios['labels'] / len(tracks):.0f} "
+                   f"scenarios: the {self.scenarios['labels']:,} labels are {len(tracks):,} distinct ten-second tracks.")
+        deciding = {(c.scenario.start, label) for c in suite.cases for label in c.decisive}
+        self.assertEqual(len(deciding), self.follow["decisive_labels"])   # 33 labels, 33 different tracks
+        self.claim(f"or {len(deciding)} of the {len(tracks):,} tracks ({100 * len(deciding) / len(tracks):.1f}%).")
 
     def test_check_settings(self):
         check, planted = self.follow["check"], self.hazard["hazard"]
@@ -208,11 +233,12 @@ class ReplayClaimsTest(unittest.TestCase):
         cut_ins = f["causes"][LANE_CHANGE]
         self.claim(f"With complete labels the following check fails {f['fail']} scenarios. "
                    f"{f['failures_one_label_from_passing']} of them pass when one particular label is removed, "
-                   f"and only {f['decisive_labels']} labels can do that: {100 * share:.3f}% of all the labels. "
-                   f"In {cut_ins} of the {f['fail']} failures, the vehicle that set it off was changing into "
+                   f"and only {f['decisive_labels']} labels can do that: {100 * share:.3f}% of all the labels,")
+        self.claim(f"In {cut_ins} of the {f['fail']} failures, the vehicle that set it off was changing into "
                    f"the ego's lane.")
         h, place = self.hazard, self.hazard["decisive_by_place"]
         self.claim(f"The hazard check fails {h['fail']:,} scenarios")
+        self.assertGreater(h["fail"], h["pass"])   # "in most scenarios ... no gap passes the test in time"
         self.claim(f"and {h['failures_one_label_from_passing']:,} of them pass when one vehicle label is removed. "
                    f"{h['decisive_vehicle_labels']:,} labels can do that: {place['alongside']} alongside the ego, "
                    f"{place['behind']} behind it, {place['ahead']} ahead of it.")
@@ -228,14 +254,28 @@ class ReplayClaimsTest(unittest.TestCase):
             self.assertGreater(share("following", "lane_changers", rate), share("following", "random", rate))
             self.assertLess(share("hazard", "lane_changers", rate), share("hazard", "random", rate))
 
+    def test_hazard_label_never_missing(self):
+        # the same sweep, with the hazard's own label kept whenever it would have gone missing
+        settings = self.data["settings"]
+        subjects = [dataclasses.replace(s, relevant=s.relevant - {HAZARD}) for s in real_replay().hazards.subjects()]
+        rows = {row.placement: row for row in miss_sweep(subjects, [0.05], settings["trials"], settings["seed"])}
+        share = lambda placement: 100 * rows[placement].hidden / self.hazard["fail"]  # noqa: E731
+        self.claim(f"The hazard's own label is one of the labels: with it never missing, the hazard check's shares are "
+                   f"{share('random'):.1f}% and {share('lane_changers'):.1f}%.")
+        self.assertLess(share("lane_changers"), share("random"))
+        self.claim("In the hazard check the hazard has a label too, and it can go missing like any other: without it "
+                   "the planner has nothing to avoid, and the run passes.")
+
     def test_failure_count_holds_steady(self):
         rows = self.rows("following", "random")
         for row in rows.values():
             self.assertAlmostEqual(row["reported"], self.follow["fail"], delta=1.0)
         self.claim("the following check reports about 32 failures at every rate")
         row = rows[0.1]
-        self.claim(f"At 10% it hides {row['hidden']:.2f} real failures per run, creates {row['created']:.2f} new "
-                   f"ones, and reports {row['reported']:.2f}.")
+        self.claim(f"At 10% it hides {row['hidden']:.2f} real failures per run, sets {row['lost']:.2f} aside as "
+                   f"replay artefacts, creates {row['created']:.2f} new ones, and reports {row['reported']:.2f}.")
+        self.assertAlmostEqual(self.follow["fail"] - row["hidden"] - row["lost"] + row["created"], row["reported"],
+                               places=6)
         for row in self.data["hazard"]["misses"]:
             self.assertEqual(row["created"], 0.0)
         self.claim("(the created column is 0.00 in every row)")
@@ -244,6 +284,10 @@ class ReplayClaimsTest(unittest.TestCase):
         follow, hazard = self.rows("following", "random")[0.05], self.rows("hazard", "random")[0.05]
         self.claim(f"about {follow['hollow']:.0f} of the following check's passes per run and about "
                    f"{hazard['hollow']:.0f} of the hazard check's are not real")
+        self.claim("moved into a gap that was not there, or drove over a hazard that had no label.")
+        # More hollow passes than hidden failures, so some hollow passes pass on complete labels too.
+        for row in (follow, hazard):
+            self.assertGreater(row["hollow"], row["hidden"])
 
     def test_scope(self):
         rows = {(row["region"], row["reach"]): row for row in self.data["scope"]}
@@ -255,7 +299,7 @@ class ReplayClaimsTest(unittest.TestCase):
         self.claim(f"that covers {100 * either['share']:.1f}% of the labels and holds {either['following']} of the "
                    f"{f} and all {h:,}.")
         self.assertEqual((f - either["following"]) + (h - either["hazard"]), 1)
-        self.claim("about a tenth of the labels held all but one of the deciding labels of both checks")
+        self.claim("about a tenth of each scenario's labels held all but one of the deciding labels of both checks")
 
     def test_lane_change_assumption(self):
         slow = build_hazard_suite(real_replay().suite, HazardConfig(change_seconds=6.0))
@@ -263,6 +307,13 @@ class ReplayClaimsTest(unittest.TestCase):
         self.claim(f"With 6 s instead, the check fails {len(failures):,} scenarios instead of "
                    f"{self.hazard['fail']:,}, and {sum(1 for c in failures if c.decisive()):,} of those still pass "
                    f"when one label is removed (`--lane-change-seconds 6`).")
+
+    def test_recording_edge(self):
+        passes = [c for c in real_replay().hazards.cases if c.truth.verdict == PASS]
+        self.assertEqual(len(passes), self.hazard["pass"])
+        alone = sum(1 for c in passes if c.really(c.truth).behind is None)
+        self.claim(f"In {alone} of the hazard check's {len(passes):,} passes nobody is recorded behind the ego in the "
+                   f"lane it moves into.")
 
     def test_drift(self):
         drift = self.follow["ego_drift_at_failure"]

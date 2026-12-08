@@ -1,6 +1,6 @@
 """Plan an auto-label review: the label quality it leaves, and whether a recall check survives it.
 
-Evaluation labels can be drafted by an auto-labeler and then reviewed by
+Evaluation labels can be drafted by an auto-labeller and then reviewed by
 people. This is a closed-form planning model for one slice. Every input is an
 assumption you choose; nothing here is measured. Use `audit` to measure.
 
@@ -249,7 +249,7 @@ def describe(plan: ReviewPlan, confidence: float = 0.95) -> List[str]:
     q0 = plan.draft_q
     h = plan.hard_ratio
     lines = [
-        f"Draft: the auto-labeler misses {pct(plan.draft_miss_rate)} of the real objects in the slice"
+        f"Draft: the auto-labeller misses {pct(plan.draft_miss_rate)} of the real objects in the slice"
         + (f"; {pct(q0)} of those are objects the model also missed." if q0 is not None else "."),
     ]
     if h == 1:

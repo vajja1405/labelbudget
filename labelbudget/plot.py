@@ -51,6 +51,19 @@ def legend_name(overlap: float, error: str = "drop") -> str:
     return f"{100 * overlap:g}% of {what} on model misses, rest at random"
 
 
+def _slots(overlaps: Sequence[float]) -> List[int]:
+    """Colour slot of each line. Colour follows the series, not its position in the list: misses at
+    random are always slot 0 and misses on model misses slot 1, as on the page; any other overlap
+    takes a free slot, in order."""
+    fixed = {0.0: 0, 1.0: 1}
+    taken = {fixed[o] for o in overlaps if o in fixed}
+    free = [i for i in range(len(SERIES)) if i not in taken]
+    slots = []
+    for o in overlaps:
+        slots.append(fixed[o] if o in fixed else free.pop(0))
+    return slots
+
+
 def _nice_range(lo: float, hi: float):
     for step in (0.02, 0.05, 0.1, 0.2):
         if (hi - lo) / step <= 8:
@@ -90,6 +103,7 @@ def budget_svg(budgets: Union[Budget, Sequence[Budget]], overlaps: Sequence[floa
         owner.setdefault(b.check.metric, b)
     bars = {m: b.check.threshold for m, b in owner.items()}
     overlaps = list(overlaps)
+    slot = _slots(overlaps)
     error = budget.error
     # a metric with no finite value anywhere (e.g. no predictions in the slice) gets no panel
     metrics = [m for m in budget.cells[0].means
@@ -107,7 +121,7 @@ def budget_svg(budgets: Union[Budget, Sequence[Budget]], overlaps: Sequence[floa
         span = 24 + 7 * len(label)
         if lx > left and lx + span > width - 16:
             lx, ly = left, ly + 18
-        legend.append((i, label, lx, ly))
+        legend.append((slot[i], label, lx, ly))
         lx += span + 28
     top0, panel_h, gap = 122 + (ly - 70), 150, 62
     height = top0 + len(metrics) * panel_h + (len(metrics) - 1) * gap + 46
@@ -162,9 +176,10 @@ def budget_svg(budgets: Union[Budget, Sequence[Budget]], overlaps: Sequence[floa
                 continue
             pts = [(px(r), py(cell[(o, r)].means[metric])) for r in finite]
             out.append('<polyline class="line" style="stroke:var(--s%d)" points="%s"/>'
-                       % (i, " ".join(f"{x:.1f},{y:.1f}" for x, y in pts)))
+                       % (slot[i], " ".join(f"{x:.1f},{y:.1f}" for x, y in pts)))
             x_end, y_end = pts[-1]
-            out.append(f'<circle class="dot" cx="{x_end:.1f}" cy="{y_end:.1f}" r="4" style="fill:var(--s{i})"/>')
+            out.append(f'<circle class="dot" cx="{x_end:.1f}" cy="{y_end:.1f}" r="4" '
+                       f'style="fill:var(--s{slot[i]})"/>')
             end_value = cell[(o, finite[-1])].means[metric]
             label_y = y_end + 4
             for _ in range(len(taken) + 1):  # step away from labels already placed nearby
@@ -179,7 +194,8 @@ def budget_svg(budgets: Union[Budget, Sequence[Budget]], overlaps: Sequence[floa
             if flip is not None:
                 flip_cell = next(c for c in owner[metric].cells if c.overlap == o and c.rate == flip)
                 fx, fy = px(flip), py(cell[(o, flip)].means[metric])
-                out.append(f'<circle class="dot" cx="{fx:.1f}" cy="{fy:.1f}" r="5" style="fill:var(--s{i})"/>')
+                out.append(f'<circle class="dot" cx="{fx:.1f}" cy="{fy:.1f}" r="5" '
+                           f'style="fill:var(--s{slot[i]})"/>')
                 verdict = "PASS" if flip_cell.majority_passes() else "FAIL"
                 before = cell[(o, rates[max(0, rates.index(flip) - 1)])].means[metric]
                 rising = cell[(o, flip)].means[metric] >= before
@@ -236,8 +252,9 @@ def replay_svg(report: Dict, title: str = REPLAY_TITLE, subtitle: str = "") -> s
     """The `replay` report's sweep as a static SVG: for each check, the share of its real failures
     that pass once labels are missing, against the share of labels missing, for each placement.
 
-    `report` is the dictionary `replay.report()` returns. The rates are spaced evenly (they roughly
-    double from one to the next), which keeps the low rates readable.
+    `report` is the dictionary `replay.report()` returns. The rates go on a log axis, as on the page,
+    which keeps the low rates readable. A rate of 0 has no place on a log axis; with one in the
+    report the rates are spaced evenly instead, and the axis title says so.
     """
     panels = []
     for key, name in REPLAY_CHECKS:
@@ -255,8 +272,15 @@ def replay_svg(report: Dict, title: str = REPLAY_TITLE, subtitle: str = "") -> s
     top0, panel_h, gap = 122, 150, 62
     height = top0 + len(panels) * panel_h + (len(panels) - 1) * gap + 46
 
+    log_axis = len(rates) > 1 and rates[0] > 0
+
     def px(rate: float) -> float:
-        return left + plot_w * (rates.index(rate) / (len(rates) - 1) if len(rates) > 1 else 0.5)
+        if len(rates) == 1:
+            return left + plot_w * 0.5
+        if log_axis:
+            lo, hi = math.log(rates[0]), math.log(rates[-1])
+            return left + plot_w * (math.log(rate) - lo) / (hi - lo)
+        return left + plot_w * rates.index(rate) / (len(rates) - 1)
 
     described = []
     for name, fail, series in panels:
@@ -322,6 +346,7 @@ def replay_svg(report: Dict, title: str = REPLAY_TITLE, subtitle: str = "") -> s
         out.append(f'<text class="tick" x="{px(rate):.1f}" y="{bottom + 18}" text-anchor="middle">'
                    f'{100 * rate:g}%</text>')
     out.append(f'<text class="axis-title" x="{left + plot_w / 2:.1f}" y="{bottom + 38}" '
-               f'text-anchor="middle">share of vehicle labels missing</text>')
+               f'text-anchor="middle">share of labels missing{" (log scale)" if log_axis else " (evenly spaced)"}'
+               f'</text>')
     out.append("</svg>")
     return "\n".join(out) + "\n"

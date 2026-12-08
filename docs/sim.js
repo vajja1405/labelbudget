@@ -111,11 +111,6 @@
   }
 
   function minTtc(run) { var m = INF; run.ttcs.forEach(function (t) { if (t < m) m = t; }); return m; }
-  function minTtcStep(run) {
-    var best = 0;
-    for (var i = 1; i < run.ttcs.length; i++) if (run.ttcs[i] < run.ttcs[best]) best = i;
-    return best;
-  }
   // As Run.max_brake: the largest of -a over the run, so it is negative if the planner never brakes.
   function maxBrake(run) {
     if (!run.accels.length) return 0;
@@ -137,7 +132,10 @@
   function firstViolation(run, check) {
     var why = reason(run, check), step;
     if (why === "collision") return { step: run.xs.length, lead: run.contact.agent };
-    if (why === "time to collision") { step = minTtcStep(run); return { step: step, lead: run.leads[step] }; }
+    if (why === "time to collision") {   // the first step under the bar, not the lowest
+      for (step = 0; step < run.ttcs.length; step++) if (run.ttcs[step] < check.min_ttc) break;
+      return { step: step, lead: run.leads[step] };
+    }
     if (why === "hard braking") {
       for (step = 0; step < run.accels.length; step++) if (-run.accels[step] > check.max_brake) break;
       return { step: step, lead: run.leads[step] };
@@ -169,15 +167,20 @@
   }
 
   // The following check when the labels in `missing` (an object used as a set of ids) are not there.
-  // `hit` is what that run drove through: the first unlabelled vehicle its ego touches. The pass is
-  // hollow if that vehicle was ahead of the ego in its path (Case.subject in suite.py).
+  // The pass is hollow if the ego drove into an unlabelled vehicle that was ahead of it in its path.
+  // Each unlabelled vehicle is held up on its own, so an earlier touch from the side cannot mask it
+  // (Case.subject in suite.py). `hit` is what the run drove through: the first such vehicle, or if
+  // there is none, the first unlabelled vehicle the ego touches.
   function follow(scenario, path, planner, check, missing) {
     var seen = path.filter(function (a) { return !missing[a.id]; });
     var gone = path.filter(function (a) { return missing[a.id]; });
-    var run = simulate(scenario, planner, check, seen);
-    var hit = gone.length ? against(scenario, run, gone) : null;
-    return { run: run, verdict: verdict(run, check), reason: reason(run, check), hit: hit,
-             hollow: hit !== null && hit.kind === "front" };
+    var run = simulate(scenario, planner, check, seen), through = null;
+    gone.forEach(function (a) {
+      var h = against(scenario, run, [a]);
+      if (h !== null && h.kind === "front" && (through === null || h.frame < through.frame)) through = h;
+    });
+    var hit = through !== null ? through : gone.length ? against(scenario, run, gone) : null;
+    return { run: run, verdict: verdict(run, check), reason: reason(run, check), hit: hit, hollow: through !== null };
   }
 
   // ---------- the hazard check (hazard.py) ----------
@@ -187,10 +190,10 @@
     for (var i = 1; i < lanes.length; i++) if (Math.abs(lanes[i] - y) < Math.abs(lanes[best] - y)) best = i;
     return best;
   }
-  // Time into a lane change at which the ego is clear of the hazard (hazard.clear_seconds).
+  // Time into a lane change at which the ego is clear of the hazard, Infinity if it never is (hazard.clear_seconds).
   function clearSeconds(config, egoWidth, shift) {
     var need = (egoWidth + config.size) / 2;
-    if (need >= Math.abs(shift)) return config.change_seconds;
+    if (need > Math.abs(shift)) return INF;
     return config.change_seconds * Math.acos(1 - 2 * need / Math.abs(shift)) / Math.PI;
   }
   // How far across the ego is `seconds` into a lane change of `shift` metres (hazard.lane_offset).
@@ -240,8 +243,10 @@
     var hitStep = Math.round(config.seconds_ahead / dt);
     if (!(hitStep > 0 && hitStep < scenario.frames)) throw new Error(scenario.id + ": the hazard must be reached inside the scenario");
     var hitFrame = scenario.start + hitStep;
+    // The through lanes on either side, if moving into one takes the ego clear of the hazard at all.
     var targets = [lane - 1, lane + 1].filter(function (i) { return i >= 0 && i < through; })
-      .map(function (i) { return { lane: i, centre: lanes[i], shift: lanes[i] - y0 }; });
+      .map(function (i) { return { lane: i, centre: lanes[i], shift: lanes[i] - y0 }; })
+      .filter(function (t) { return clearSeconds(config, ego.width, t.shift) < INF; });
     var lastStep = {}, bands = {};
     targets.forEach(function (t) { lastStep[t.lane] = hitStep - Math.ceil(clearSeconds(config, ego.width, t.shift) / dt); });
     var nearby = scenario.agents.filter(function (a) {

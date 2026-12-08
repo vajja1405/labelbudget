@@ -33,7 +33,8 @@ class GeometryTest(unittest.TestCase):
         t = clear_seconds(config, 1.8, WIDTH)
         self.assertAlmostEqual(lane_offset(config, WIDTH, t), (1.8 + 0.6) / 2.0, places=9)
         self.assertEqual(clear_seconds(config, 1.8, -WIDTH), t)
-        self.assertEqual(clear_seconds(config, 7.0, WIDTH), config.change_seconds)   # too wide to clear early
+        self.assertEqual(clear_seconds(config, 5.4, 3.0), config.change_seconds)    # (5.4 + 0.6) / 2 = 3: clear at the end
+        self.assertEqual(clear_seconds(config, 7.0, WIDTH), math.inf)               # too wide to get clear at all
 
     def test_where_the_hazard_is_and_the_last_moment_to_move(self):
         c = case([])
@@ -53,8 +54,17 @@ class GeometryTest(unittest.TestCase):
             case([], config=HazardConfig(seconds_ahead=10.0))
         with self.assertRaisesRegex(ValueError, "is called"):
             case([beside(HAZARD, 0)])
-        with self.assertRaises(ValueError):
-            HazardConfig(size=0)
+        for bad in ({"size": 0}, {"size": math.inf}, {"change_seconds": math.inf}, {"seconds_ahead": math.inf},
+                    {"seconds_ahead": math.nan}):
+            with self.assertRaisesRegex(ValueError, "must be a positive number"):
+                HazardConfig(**bad)
+
+    def test_a_lane_that_cannot_take_the_ego_clear_is_not_a_way_out(self):
+        # Half the ego's width plus half a 10 m hazard is more than a lane across: no lane change gets
+        # the ego clear, so the ego drives over it, on an empty road.
+        c = case([], config=HazardConfig(size=10.0))
+        self.assertEqual((c.targets, c.last_step), ((), {}))
+        self.assertEqual((c.truth.verdict, c.truth.reason), (FAIL, DROVE_OVER))
 
     def test_band_places_vehicles_and_breaks_ties_by_id(self):
         s = scenario(track("ego", 0.0, 20.0, 1), [beside("b", 0, 30.0), beside("a", 0, 30.0), beside("c", 0, -20.0),
@@ -189,6 +199,16 @@ class HazardSuiteTest(unittest.TestCase):
         log = toy_log()
         with self.assertRaisesRegex(ValueError, "lane centres"):
             build_hazard_suite(build_suite(Log(log.name, log.dt, log.tracks, log.source)))
+
+    def test_no_time_to_get_clear_anywhere_is_an_error(self):
+        # A car needs about 1.6 s of a 4 s lane change to get clear, so with the hazard 1 s ahead no
+        # scenario has a decision to make: every one would fail, and the tables would look like a result.
+        suite = build_suite(toy_log())
+        with self.assertRaisesRegex(ValueError, "in no scenario can a lane change get clear of the hazard in time"):
+            build_hazard_suite(suite, HazardConfig(seconds_ahead=1.0))
+        with self.assertRaisesRegex(ValueError, "in no scenario can a lane change get clear of the hazard in time"):
+            build_hazard_suite(suite, HazardConfig(change_seconds=20.0))
+        self.assertTrue(build_hazard_suite(suite, HazardConfig(seconds_ahead=2.0)).cases)    # 2 s is enough
 
     def test_chained_reruns_equal_deciding_without_the_dropped_labels(self):
         rng = random.Random(6)

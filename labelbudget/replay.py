@@ -146,11 +146,13 @@ def _wrap(text: str, indent: str = "") -> List[str]:
 
 
 def _miss_table(rows: Sequence[Dict]) -> List[str]:
-    lines = ["    labels missing        rate    hidden            created   reported   hollow passes"]
+    # real - hidden - set aside + created = reported, so every row can be checked by hand
+    lines = [f"    {'labels missing':<20} {'rate':>5}  {'hidden':>8}{'':8}  {'set aside':>9}  {'created':>8}  "
+             f"{'reported':>9}  {'hollow passes':>13}"]
     for row in rows:
         lines.append(f"    {PLACEMENT_NAMES[row['placement']]:<20} {_pct(row['rate']):>5}  "
-                     f"{row['hidden']:8.2f} ({_pct(row['hidden_share']):>5})  {row['created']:8.2f}  "
-                     f"{row['reported']:9.2f}  {row['hollow']:10.2f}")
+                     f"{row['hidden']:8.2f} ({_pct(row['hidden_share']):>5})  {row['lost']:9.2f}  "
+                     f"{row['created']:8.2f}  {row['reported']:9.2f}  {row['hollow']:13.2f}")
     return lines
 
 
@@ -183,15 +185,17 @@ def format_report(data: Dict) -> str:
     lines += _wrap(f"{follow['failures_one_label_from_passing']:,} of the {follow['fail']:,} failures pass when one "
                    f"label is removed; {follow['decisive_labels']:,} labels do that "
                    f"({_pct(follow['decisive_labels'] / max(1, scenarios['labels']), 3)} of all labels)", "  ")
-    lines += _wrap(f"one label removed from a passing scenario ({alone['labels']:,} tried): "
+    lines += _wrap(f"one label removed from a passing scenario (the {alone['labels']:,} labels of vehicles that "
+                   f"were the one ahead at some step): "
                    f"{alone['drove_through']:,} still pass while the ego drives through the unlabelled vehicle, "
                    f"{alone['new_failures']:,} fail, {alone['new_artefacts']:,} end as replay artefacts", "  ")
 
     planted, place = hazard["hazard"], hazard["decisive_by_place"]
     lines.append("")
     lines += _wrap(f"Hazard check (open loop): a {planted['size']:g} m hazard in the ego's lane, "
-                   f"{planted['seconds_ahead']:g} s ahead; leave the lane if a gap is safe")
-    lines += _wrap(f"a lane change takes {planted['change_seconds']:g} s; a gap is safe when nobody is alongside, and "
+                   f"{planted['seconds_ahead']:g} s ahead; leave the lane if a gap is acceptable")
+    lines += _wrap(f"a lane change takes {planted['change_seconds']:g} s; a gap is acceptable when nobody is alongside, "
+                   f"and "
                    f"neither the ego nor the vehicle that would follow it has to brake harder than "
                    f"{check['max_brake_ms2']:g} m/s^2", "  ")
     lines += _wrap(f"complete labels: {hazard['pass']:,} PASS, {hazard['fail']:,} FAIL (drove over the hazard); "
@@ -203,16 +207,18 @@ def format_report(data: Dict) -> str:
     lines += _wrap("every failure also passes when the hazard's own label is removed", "  ")
 
     lines.append("")
-    lines += _wrap(f"Labels missing ({settings['trials']} runs of the whole suite at each rate; averages per run)")
+    runs = "1 run" if settings["trials"] == 1 else f"{settings['trials']} runs"
+    lines += _wrap(f"Labels missing ({runs} of the whole suite at each rate; averages per run)")
     lines.append(f"  following check, {follow['fail']:,} real failures")
     lines += _miss_table(follow["misses"])
     lines.append(f"  hazard check, {hazard['fail']:,} real failures")
     lines += _miss_table(hazard["misses"])
-    lines += ["  hidden   = real failures that now pass",
-              "  created  = passing scenarios that now fail",
-              "  reported = failures the suite reports: the real ones it still catches plus the created ones",
-              "  hollow   = passes that are not real: the ego drove through an unlabelled vehicle (following), or",
-              "             moved into a gap that was not there or over an unlabelled hazard (hazard)"]
+    lines += ["  hidden    = real failures that now pass",
+              "  set aside = real failures whose run now ends in a replay artefact: neither hidden nor reported",
+              "  created   = passing scenarios that now fail",
+              "  reported  = failures the suite reports: the real ones it still catches plus the created ones",
+              "  hollow    = passes that are not real: the ego drove through an unlabelled vehicle (following), or",
+              "              moved into a gap that was not there or over an unlabelled hazard (hazard)"]
 
     names = {AHEAD: "in its path, up to {d:g} m ahead", BESIDE: "in a next lane, within {d:g} m ahead or behind",
              EITHER: "either of the two, {d:g} m"}

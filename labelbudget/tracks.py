@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import gzip
 import json
+import zlib
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Dict, Iterable, List, Optional, Sequence, Tuple
@@ -135,21 +136,37 @@ def dump_log(log: Log, path: Path, digits: int = 2) -> None:
 
 
 def load_log(path: Path) -> Log:
+    """Read a log written by `dump_log`. Anything else is a ValueError that names the file."""
     path = Path(path)
     opener = gzip.open if path.suffix == ".gz" else open
-    with opener(path, "rt", encoding="utf-8") as handle:
-        doc = json.load(handle)
+    try:
+        with opener(path, "rt", encoding="utf-8") as handle:
+            doc = json.load(handle)
+    except (EOFError, zlib.error, gzip.BadGzipFile) as error:
+        raise ValueError(f"{path}: not a readable .gz file ({error})") from None
+    except ValueError as error:      # not JSON, or not UTF-8
+        raise ValueError(f"{path}: not valid JSON ({error})") from None
+    if not isinstance(doc, dict):
+        raise ValueError(f"{path}: not a traffic log (expected a JSON object)")
     if doc.get("schema_version") != LOG_SCHEMA:
         raise ValueError(f"{path}: unsupported log schema {doc.get('schema_version')!r}")
-    dt = float(doc["dt"])
-    tracks = tuple(make_track(t["id"], t["cls"], t["length"], t["width"], t["start"], t["xs"], t["ys"], dt)
-                   for t in doc["tracks"])
+    # Another JSON file with the same schema number (a `check --json` report, say) gets this far.
+    try:
+        dt = float(doc["dt"])
+        tracks = tuple(make_track(t["id"], t["cls"], t["length"], t["width"], t["start"], t["xs"], t["ys"], dt)
+                       for t in doc["tracks"])
+        name, source = str(doc["name"]), dict(doc.get("source", {}))
+        lanes = tuple(float(y) for y in doc.get("lanes", ()))
+        through = doc.get("through")
+        through = None if through is None else int(through)
+    except KeyError as error:
+        raise ValueError(f"{path}: not a traffic log (no field {error})") from None
+    except (TypeError, ValueError) as error:
+        raise ValueError(f"{path}: not a traffic log ({error})") from None
     ids = [t.id for t in tracks]
     if len(set(ids)) != len(ids):
         raise ValueError(f"{path}: duplicate track ids")
-    through = doc.get("through")
-    return Log(str(doc["name"]), dt, tracks, dict(doc.get("source", {})),
-               tuple(float(y) for y in doc.get("lanes", ())), None if through is None else int(through))
+    return Log(name, dt, tracks, source, lanes, through)
 
 
 @dataclass(frozen=True)

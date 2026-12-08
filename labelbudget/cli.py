@@ -103,8 +103,15 @@ class _Parser(argparse.ArgumentParser):
         self.exit(2, f"{self.prog}: error: {message}\n")
 
 
+class _HelpFormatter(argparse.ArgumentDefaultsHelpFormatter):
+    """Shows each option's default, except where there is none: no "(default: None)"."""
+
+    def _get_help_string(self, action: argparse.Action) -> Optional[str]:
+        return action.help if action.default is None else super()._get_help_string(action)
+
+
 def build_parser() -> argparse.ArgumentParser:
-    fmt = argparse.ArgumentDefaultsHelpFormatter
+    fmt = _HelpFormatter
     parser = _Parser(
         prog="labelbudget", formatter_class=fmt,
         description="How much label error can an evaluation check absorb before its pass/fail flips?")
@@ -163,7 +170,7 @@ def build_parser() -> argparse.ArgumentParser:
                    help="the model's recall in the slice on complete labels (an assumption)")
     p.add_argument("--min", type=float, required=True, help="the recall check's pass bar")
     p.add_argument("--auto-recall", type=float, required=True,
-                   help="share of the slice's real objects the auto-labeler's draft contains")
+                   help="share of the slice's real objects the auto-labeller's draft contains")
     p.add_argument("--shared", type=float, required=True,
                    help="how much the draft's misses line up with the model's (0 = independent, 1 = the same)")
     p.add_argument("--catch", type=float, required=True,
@@ -201,7 +208,9 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("replay", formatter_class=fmt,
                        help="replay a planner through scenarios cut from a real traffic log, with labels "
                             "complete and with labels missing")
-    p.add_argument("--log", type=Path, default=DEFAULT_LOG, help="traffic log (.json or .json.gz)")
+    # No default here, or --help would print this checkout's absolute path; cmd_replay fills it in.
+    p.add_argument("--log", type=Path,
+                   help="traffic log (.json or .json.gz); default: logs/us101.json.gz, which ships with the repository")
     p.add_argument("--seconds", type=float, default=10.0, help="length of a scenario")
     p.add_argument("--hazard-seconds", type=float, default=HazardConfig().seconds_ahead,
                    help="hazard check: the ego reaches the hazard this long into the scenario")
@@ -377,7 +386,7 @@ def cmd_demo(args: argparse.Namespace) -> int:
             f"(closed form; the first swept step past it is {100 * recall_budget.flip_rate(1.0):.1f}%), "
             "and precision does not move, so nothing looks wrong.", "- ")
         print()
-        print("Closing the loop: suppose the labels really are missing 4% of these far vehicles, all of")
+        print("Checking the labels: suppose the labels really are missing 4% of these far vehicles, all of")
         print("them objects the model also missed. The recall check now passes on those labels. A blind")
         print("re-label of a quarter of the frames shows why that PASS can't be trusted:")
         print()
@@ -430,10 +439,15 @@ def replay_subtitle(data: Dict) -> str:
 
 def cmd_replay(args: argparse.Namespace) -> int:
     _require(args.trials >= 1, "--trials must be at least 1")
-    _require(args.seconds > 0, "--seconds must be positive")
-    _require(args.lane_change_seconds > 0, "--lane-change-seconds must be positive")
+    _require(math.isfinite(args.seconds) and args.seconds > 0, "--seconds must be positive and finite")
+    _require(math.isfinite(args.lane_change_seconds) and args.lane_change_seconds > 0,
+             "--lane-change-seconds must be positive and finite")
     _require(0 < args.hazard_seconds < args.seconds, "--hazard-seconds must be positive and shorter than --seconds")
-    _require(args.log.is_file(), f"no traffic log at {args.log}; pass --log")
+    if args.log is None:
+        args.log = DEFAULT_LOG
+        _require(args.log.is_file(), f"no traffic log at {args.log}: the recording ships with the repository, not "
+                                     "with an installed package. Run from a checkout, or pass --log")
+    _require(args.log.is_file(), f"no traffic log at {args.log}")
     _require(args.svg is None or args.svg.suffix.lower() == ".svg", "--svg must be a file name ending in .svg")
     for path in (args.svg, args.json):
         if path:
@@ -460,6 +474,6 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     args = parser.parse_args(argv)
     try:
         return args.func(args)
-    except (RecordError, ValueError, OSError) as exc:
+    except (RecordError, ValueError, OSError, OverflowError) as exc:   # OverflowError: e.g. --seconds 1e308
         print(f"labelbudget: error: {exc}", file=sys.stderr)
         return 2

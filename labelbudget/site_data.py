@@ -35,10 +35,11 @@ AUDIT_SHARES = (0.05, 0.10, 0.25, 0.50, 1.00)
 AUDIT_DRAWS = 40
 
 # Starting values for the page's review planner. All of them are assumptions, not measurements.
-# The two catch rates sit near results from other fields, not from driving data: clinicians shown
-# pre-filled suggestions annotated a median 58% of the spans the suggestions left out, and 74% without
-# suggestions (Levy et al., CHI 2021, arXiv:2103.04725). Nothing public measures `shared` or the hard
-# ratio for driving labels, so 0.9 and 0.5 are stress cases, offered next to milder presets.
+# The draft-shown catch rate (0.6) sits near a result from another field, not from driving data:
+# clinicians shown pre-filled suggestions annotated a median 58% of the spans the suggestions left out,
+# and 74% without suggestions (Levy et al., CHI 2021, arXiv:2103.04725). The blind rate (0.9) is an
+# optimistic assumption above that 74%. I found no public measurement of `shared` or the hard ratio
+# for driving labels, so 0.9 and 0.5 are stress cases, offered next to milder presets.
 PLANNER_DEFAULTS = {
     "auto_recall": 0.93,
     "shared": 0.9,

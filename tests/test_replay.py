@@ -9,6 +9,7 @@ import tempfile
 import unittest
 import zlib
 from pathlib import Path
+from unittest import mock
 
 from labelbudget import replay
 from labelbudget.cli import DEFAULT_LOG, main, replay_subtitle
@@ -71,9 +72,10 @@ class RealLogTest(unittest.TestCase):
             for rate in (0.02, 0.2, 0.5):
                 dropped = frozenset(v for v in subject.labels if rng.random() < rate)
                 direct = simulate(case.scenario, config.planner, config.check, case.scenario.without(dropped))
-                hit = against(case.scenario, direct, [a for a in case.scenario.agents if a.id in dropped])
-                self.assertEqual(reruns.outcome(dropped & subject.relevant),
-                                 (direct.verdict(config.check), hit is not None and hit.kind == "front"))
+                # hollow: the ego drove into one of the unlabelled vehicles, each held up on its own
+                hits = (against(case.scenario, direct, [a]) for a in case.scenario.agents if a.id in dropped)
+                hollow = any(hit is not None and hit.kind == "front" for hit in hits)
+                self.assertEqual(reruns.outcome(dropped & subject.relevant), (direct.verdict(config.check), hollow))
         subjects = dict(zip((c.scenario.id for c in r.hazards.cases), r.hazards.subjects()))
         for case in rng.sample(list(r.hazards.cases), 60):
             subject = subjects[case.scenario.id]
@@ -157,7 +159,9 @@ class CommandTest(unittest.TestCase):
             want = replay.report(real_replay(), rates=[0.05], trials=2, seed=3)
             self.assertEqual(out, replay.format_report(want) + f"\nwrote {path}\n")
             written = json.loads(path.read_text(encoding="utf-8"))
-            self.assertEqual(len(written.pop("inputs")["log"]["sha256"]), 64)
+            # the bundled log is named by its place in the repository, never by an absolute path
+            self.assertEqual(written.pop("inputs"), {"log": {
+                "path": "logs/us101.json.gz", "sha256": hashlib.sha256(REAL_LOG.read_bytes()).hexdigest()}})
             self.assertEqual(written, json.loads(json.dumps(want)))
 
     def test_replay_on_a_made_up_log(self):
@@ -209,6 +213,27 @@ class CommandTest(unittest.TestCase):
             code, _, err = self.run_cli(*argv) if "--rates" not in argv else self._usage(*argv)
             self.assertEqual(code, 2, argv)
             self.assertIn(message, err, argv)
+
+    def test_a_file_that_is_not_a_log_gives_one_line(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            (tmp / "report.json").write_text(json.dumps({"schema_version": 1, "checks": []}), encoding="utf-8")
+            (tmp / "list.json").write_text("[1, 2]", encoding="utf-8")
+            (tmp / "notes.json").write_text("not JSON", encoding="utf-8")
+            (tmp / "cut.json.gz").write_bytes(gzip.compress(b'{"schema_version": 1}')[:-12])   # cut short
+            for name, message in (("report.json", "not a traffic log (no field 'dt')"),
+                                  ("list.json", "not a traffic log (expected a JSON object)"),
+                                  ("notes.json", "not valid JSON"), ("cut.json.gz", "not a readable .gz file")):
+                code, _, err = self.run_cli("replay", "--log", str(tmp / name))
+                self.assertEqual(code, 2, name)
+                self.assertEqual(err.count("\n"), 1, err)                       # one line, no traceback
+                self.assertIn(f"{tmp / name}: {message}", err)
+
+    def test_the_default_log_missing_says_where_it_comes_from(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch("labelbudget.cli.DEFAULT_LOG", Path(tmp) / "us101.json.gz"):
+            code, _, err = self.run_cli("replay")
+        self.assertEqual(code, 2)
+        self.assertIn("the recording ships with the repository, not with an installed package", err)
 
     def _usage(self, *argv):
         out, err = io.StringIO(), io.StringIO()

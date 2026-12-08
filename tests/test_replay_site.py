@@ -190,14 +190,18 @@ class SimPortTest(unittest.TestCase):
                 gone, js, where = set(gone), js["follow"], (sid, gone)
                 run = case.without(gone, config)
                 dropped = [a for a in case.path if a.id in gone]
-                hit = against(case.scenario, run, dropped) if dropped else None
+                # hollow: the ego drove front-first into one of them, each held up on its own (Case.subject)
+                fronts = [h for h in (against(case.scenario, run, [a]) for a in dropped)
+                          if h is not None and h.kind == "front"]
+                through = min(fronts, key=lambda h: h.frame) if fronts else None
+                hit = through or (against(case.scenario, run, dropped) if dropped else None)
                 verdicts.add(run.verdict(config.check))
                 self.assertEqual((js["verdict"], js["reason"]), (run.verdict(config.check), run.reason(config.check)), where)
                 self.assertEqual(js["leads"], list(run.leads), where)
                 for key, want in (("contact", run.contact), ("hit", hit)):
                     self.assertEqual(js[key], None if want is None else
                                      {"step": want.frame - case.scenario.start, "agent": want.agent, "kind": want.kind}, where)
-                self.assertEqual(js["hollow"], hit is not None and hit.kind == "front", where)
+                self.assertEqual(js["hollow"], through is not None, where)
                 first = first_violation(run, config.check)
                 self.assertEqual(js["first"], None if first is None else list(first), where)
                 for key in ("xs", "vs", "accels", "gaps", "ttcs"):

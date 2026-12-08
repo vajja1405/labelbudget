@@ -8,6 +8,9 @@ from pathlib import Path
 
 from labelbudget.cli import DEMO_CHECKS, main
 from labelbudget.synth import SceneConfig, make_scenes
+from labelbudget.tracks import dump_log
+
+from tests.roads import toy_log
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -198,6 +201,31 @@ class CliTest(unittest.TestCase):
 
     def test_example_checks_file_matches_demo(self):
         self.assertEqual(json.loads((ROOT / "examples" / "checks.json").read_text()), DEMO_CHECKS)
+
+    def test_replay_settings_must_be_finite(self):
+        for argv in (("--lane-change-seconds", "inf"), ("--seconds", "inf"), ("--hazard-seconds", "nan")):
+            code, _, err = run("replay", *argv)
+            self.assertEqual(code, 2, argv)
+            self.assertEqual(len(err.strip().splitlines()), 1, err)
+        # Finite but too large to work with: one line too, not a traceback.
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "toy.json"
+            dump_log(toy_log(), path)
+            for argv in (("--lane-change-seconds", "1e308"), ("--seconds", "1e308")):
+                code, _, err = run("replay", "--log", str(path), *argv)
+                self.assertEqual(code, 2, argv)
+                self.assertEqual(len(err.strip().splitlines()), 1, err)
+
+    def test_help_has_no_empty_defaults_and_no_local_paths(self):
+        for command in ("replay", "need", "check", "demo", "ngsim"):
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out), self.assertRaises(SystemExit):
+                main([command, "--help"])
+            flat = " ".join(out.getvalue().split())
+            self.assertNotIn("(default: None)", flat, command)
+            self.assertNotIn("(default: /", flat, command)
+            if command == "replay":
+                self.assertIn("default: logs/us101.json.gz, which ships with the repository", flat)
 
 
 class SynthTest(unittest.TestCase):

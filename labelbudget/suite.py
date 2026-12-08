@@ -108,7 +108,9 @@ def first_violation(run: Run, check: SimCheck) -> Optional[Tuple[int, str]]:
     if reason == "collision":
         return len(run.xs), run.contact.agent
     if reason == "time to collision":
-        return run.min_ttc_step, run.leads[run.min_ttc_step]
+        # the first step under the bar; the lowest time to collision can come later, from another vehicle
+        step = next(i for i, ttc in enumerate(run.ttcs) if ttc < check.min_ttc)
+        return step, run.leads[step]
     if reason == "hard braking":
         step = next(i for i, a in enumerate(run.accels) if -a > check.max_brake)
         return step, run.leads[step]
@@ -139,9 +141,11 @@ class Case:
             used = set(run.lead_ids())
             if run.contact is not None:
                 used.add(run.contact.agent)
-            # A PASS is hollow if the ego drove into a vehicle ahead of it whose label is missing.
-            hit = against(self.scenario, run, [a for a in self.path if a.id in gone]) if gone else None
-            return run.verdict(config.check), frozenset(used), hit is not None and hit.kind == "front"
+            # A PASS is hollow if the ego drove into a vehicle ahead of it whose label is missing. Each
+            # missing vehicle is held up on its own, so an earlier touch from the side cannot mask it.
+            hits = (against(self.scenario, run, [a]) for a in self.path if a.id in gone)
+            hollow = any(hit is not None and hit.kind == "front" for hit in hits)
+            return run.verdict(config.check), frozenset(used), hollow
 
         agents = self.scenario.agents
         return Subject(self.scenario.id, tuple(a.id for a in agents), changers & {a.id for a in agents},

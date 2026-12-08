@@ -3,8 +3,8 @@ import unittest
 
 from labelbudget.misses import LANE_CHANGERS, RANDOM, Reruns, miss_sweep
 from labelbudget.sim import FAIL, INVALID, PASS, SimCheck, against, simulate
-from labelbudget.suite import LANE_CHANGE, SuiteConfig, build_suite, changes_lane, in_path, lane_index, mine, \
-    one_missing, windows
+from labelbudget.suite import LANE_CHANGE, Case, SuiteConfig, build_suite, changes_lane, first_violation, in_path, \
+    lane_index, mine, one_missing, windows
 from labelbudget.tracks import cut_scenario
 
 from tests.roads import LANES, lane_change, random_log, scenario, toy_log, track
@@ -52,6 +52,19 @@ class PiecesTest(unittest.TestCase):
         for bad in ({"frames": 1}, {"frames": 10.0}, {"reach": 0}):
             with self.assertRaises(ValueError):
                 SuiteConfig(**bad)
+
+    def test_a_failure_starts_at_the_first_step_under_the_bar(self):
+        # a_first cuts in early and takes the time to collision under 1.5 s. Much later the slower
+        # b_late moves in and takes it lower still, but the run had already failed on a_first.
+        ego = track("ego", 0.0, 20.0, 1)
+        a_first = track("a_first", 12.5, 16.0, ys=lane_change(2, 1, 100, 0, 15))
+        b_late = track("b_late", 55.0, 8.0, ys=lane_change(0, 1, 100, 60, 75))
+        run, check = simulate(scenario(ego, [a_first, b_late])), SimCheck()
+        self.assertEqual(run.reason(check), "time to collision")
+        self.assertTrue(run.ttcs[7] >= check.min_ttc > run.ttcs[8])
+        lowest = min(range(len(run.ttcs)), key=lambda i: run.ttcs[i])
+        self.assertEqual((lowest > 60, run.leads[lowest]), (True, "b_late"))
+        self.assertEqual(first_violation(run, check), (8, "a_first"))
 
 
 class ToySuiteTest(unittest.TestCase):
@@ -108,6 +121,22 @@ class ToySuiteTest(unittest.TestCase):
         s = scenario(ego, [merger])
         hit = against(s, simulate(s, agents=()), [merger])
         self.assertEqual((hit.agent, hit.kind), ("merger", "side"))
+
+    def test_a_touch_from_the_side_does_not_hide_a_drive_through(self):
+        # Without either label, a_side drifts into the ego's flank first, then the ego drives into
+        # z_lead, stopped in its lane. The first touch is from the side, and the pass is hollow all the same.
+        ego = track("ego", 0.0, 20.0, 1, 60)
+        z_lead = track("z_lead", 40.0, 0.0, 1, 60)
+        a_side = track("a_side", 2.0, 20.0, frames=60, ys=lane_change(2, 1, 60, 0, 22))
+        s, config = scenario(ego, [z_lead, a_side]), SuiteConfig(frames=60)
+        path = in_path(s, config.check.margin)
+        run = simulate(s, config.planner, config.check, path)
+        case = Case(s, path, run, run.verdict(config.check), run.reason(config.check), ())
+        blind = case.without(["z_lead", "a_side"], config)
+        first = against(s, blind, path)
+        self.assertEqual((blind.verdict(config.check), first.agent, first.kind), (PASS, "a_side", "side"))
+        subject = case.subject(config, frozenset(["a_side"]))
+        self.assertEqual(Reruns(subject).outcome(frozenset(["z_lead", "a_side"])), (PASS, True))
 
 
 class MissSweepTest(unittest.TestCase):
@@ -175,8 +204,10 @@ class RerunsTest(unittest.TestCase):
                 for _ in range(8):
                     dropped = frozenset(v for v in subject.labels if rng.random() < rng.choice((0.1, 0.4)))
                     direct = simulate(case.scenario, config.planner, config.check, case.scenario.without(dropped))
-                    hit = against(case.scenario, direct, [a for a in case.scenario.agents if a.id in dropped])
-                    want = (direct.verdict(config.check), hit is not None and hit.kind == "front")
+                    # hollow: the ego drove into one of the unlabelled vehicles, each held up on its own
+                    hits = (against(case.scenario, direct, [a]) for a in case.scenario.agents if a.id in dropped)
+                    hollow = any(hit is not None and hit.kind == "front" for hit in hits)
+                    want = (direct.verdict(config.check), hollow)
                     self.assertEqual(reruns.outcome(dropped & subject.relevant), want, (case.scenario.id, sorted(dropped)))
                     checked += 1
                     verdicts += want[0] != case.verdict

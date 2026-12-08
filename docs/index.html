@@ -10,7 +10,7 @@
 :root {
   color-scheme: light;
   --page: #f6f6f4; --surface: #ffffff; --surface-2: #f1f1ee; --border: #e3e3df; --grid: #ececea;
-  --text: #191919; --text-2: #5f5f5f; --text-3: #8a8a8a;
+  --text: #191919; --text-2: #5f5f5f; --text-3: #6b6b6b; --link: #1a66c2;
   --s1: #257de0; --s2: #f47230; --s3: #00b894;
   --good: #0aac23; --good-text: #006c10; --warn: #fbb315; --bad: #dc3c3d; --bad-text: #b3261e;
   --band: rgba(244, 114, 48, 0.08); --band-stroke: rgba(244, 114, 48, 0.35);
@@ -20,7 +20,7 @@
   :root:where(:not([data-theme="light"])) {
     color-scheme: dark;
     --page: #111111; --surface: #191919; --surface-2: #222222; --border: #2e2e2e; --grid: #262626;
-    --text: #efefef; --text-2: #a6a6a6; --text-3: #7a7a7a;
+    --text: #efefef; --text-2: #a6a6a6; --text-3: #8c8c8c; --link: #338ced;
     --s1: #338ced; --s2: #e76624; --s3: #00a888;
     --good: #0aac23; --good-text: #3ccf55; --warn: #fbb315; --bad: #eb6263; --bad-text: #ff8a85;
     --band: rgba(231, 102, 36, 0.12); --band-stroke: rgba(231, 102, 36, 0.45);
@@ -30,7 +30,7 @@
 :root[data-theme="dark"] {
   color-scheme: dark;
   --page: #111111; --surface: #191919; --surface-2: #222222; --border: #2e2e2e; --grid: #262626;
-  --text: #efefef; --text-2: #a6a6a6; --text-3: #7a7a7a;
+  --text: #efefef; --text-2: #a6a6a6; --text-3: #8c8c8c; --link: #338ced;
   --s1: #338ced; --s2: #e76624; --s3: #00a888;
   --good: #0aac23; --good-text: #3ccf55; --warn: #fbb315; --bad: #eb6263; --bad-text: #ff8a85;
   --band: rgba(231, 102, 36, 0.12); --band-stroke: rgba(231, 102, 36, 0.45);
@@ -39,7 +39,9 @@
 * { box-sizing: border-box; }
 html { scroll-behavior: smooth; scroll-padding-top: 72px; }
 body { margin: 0; background: var(--page); color: var(--text); font: 16px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif; -webkit-font-smoothing: antialiased; }
-a { color: var(--s1); text-decoration: none; } a:hover { text-decoration: underline; }
+/* Links in text are underlined, so they do not rely on colour; links that look like controls are not. */
+a { color: var(--link); text-decoration: underline; text-underline-offset: 2px; }
+.brand, .top nav a, .iconbtn, .btn, .strip { text-decoration: none; }
 code, pre, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.88em; }
 code { background: var(--code); padding: 1px 5px; border-radius: 4px; }
 pre { background: var(--code); padding: 14px 16px; border-radius: 10px; overflow-x: auto; line-height: 1.5; margin: 0; }
@@ -102,7 +104,7 @@ input[type="range"] { width: 100%; accent-color: var(--text); height: 24px; }
 .swatch { width: 10px; height: 10px; border-radius: 50%; display: inline-block; flex: none; }
 .field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
 .field label, .field .label { font-size: 13px; font-weight: 600; color: var(--text-2); }
-.field input[type="number"], .field select { font: inherit; font-size: 15px; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); color: var(--text); width: 100%; }
+.field input[type="number"], .field select { font: inherit; font-size: 15px; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--text-3); background: var(--surface); color: var(--text); width: 100%; }
 .row2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
 
 /* verdict cards */
@@ -160,6 +162,7 @@ details.table th:first-child, details.table td:first-child { text-align: left; }
 .out .s { font-size: 13px; color: var(--text-2); }
 .explain p { margin: 0 0 8px; }
 .cli { margin-top: 12px; }
+.cli pre { white-space: pre-wrap; overflow-wrap: anywhere; }   /* the whole command shows, with no scroll box to reach */
 .presets { display: flex; gap: 8px; flex-wrap: wrap; margin: 2px 0 14px; }
 .presetgroup > .label { display: block; font-size: 13px; font-weight: 600; color: var(--text-2); margin-bottom: 4px; }
 .presetgroup .tag { font-weight: 400; color: var(--text-3); }
@@ -176,6 +179,8 @@ details.table th:first-child, details.table td:first-child { text-align: left; }
 .counts { display: flex; gap: 18px; flex-wrap: wrap; margin: 4px 0 10px; }
 .drawdetail { margin-top: 12px; }
 .drawdetail pre { white-space: pre-wrap; }
+.drawpick { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; font-size: 13px; font-weight: 600; color: var(--text-2); }
+.drawpick input { font: inherit; font-size: 15px; font-weight: 400; width: 6em; padding: 5px 8px; border-radius: 8px; border: 1px solid var(--text-3); background: var(--surface); color: var(--text); }
 
 /* replay */
 .strip { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 16px; padding: 12px 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--text); font-size: 15px; box-shadow: var(--shadow); }
@@ -215,8 +220,37 @@ footer .wrap { display: flex; gap: 16px; justify-content: space-between; flex-wr
   .tiles, .grid2, .grid-side, .outs, .steps { grid-template-columns: minmax(0, 1fr); }
   .control { min-width: 0; width: 100%; }
   .seg label { white-space: normal; }
-  .top nav { display: none; }
   .hero { padding-top: 40px; }
+}
+/* Narrow or zoomed: the section links get their own row under the brand, and wrap, instead of being cut off.
+   The header is then 1 + 10 + 32 + 8 + 22.4 + 10 = 83.4 px tall with one row of links, 109.8 px with two
+   (+ 22.4 + 4), so a jump to a heading stops 128 px down. */
+@media (max-width: 940px) {
+  .top .wrap { height: auto; flex-wrap: wrap; padding-top: 10px; row-gap: 0; }
+  .brand { margin-right: auto; }
+  .top nav { order: 3; flex-basis: 100%; flex-wrap: wrap; row-gap: 4px; overflow: visible; padding: 8px 0 10px; }
+  html { scroll-padding-top: 128px; }
+}
+/* The audit chart is 1000 units wide, so it needs the same treatment on tablets and zoomed pages. */
+@media (max-width: 860px) {
+  #audit-chart { overflow-x: auto; }
+  #audit-chart svg { min-width: 760px; }
+}
+/* Phones: chart text keeps a readable size, and a chart scrolls sideways inside its own box, not the page. */
+@media (max-width: 560px) {
+  .chart { overflow-x: auto; }
+  .chart svg { min-width: 480px; }
+  #audit-chart svg { min-width: 760px; }
+}
+/* 320 px wide (or 400% zoom): smaller side margins, so the header and the cards fit. */
+@media (max-width: 400px) {
+  .wrap { padding: 0 12px; }
+  .top .wrap { column-gap: 8px; }
+}
+/* Short screens (a phone on its side, a zoomed page): a sticky header would cover too much of the view. */
+@media (max-height: 500px) {
+  .top { position: static; }
+  html { scroll-padding-top: 16px; }
 }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .tip { transition: none; } }
 @media (forced-colors: active) { .swatch, .status .ico { forced-color-adjust: none; } }
@@ -230,7 +264,7 @@ footer .wrap { display: flex; gap: 16px; justify-content: space-between; flex-wr
       labelbudget
     </a>
     <nav aria-label="Sections">
-      <a href="#demo">Demo</a><a href="#scene">In a frame</a><a href="#replay">Real traffic</a><a href="#need">Need</a><a href="#review">Review planner</a><a href="#audit">Audit</a><a href="#method">Method</a>
+      <a href="#demo">Demo</a><a href="#scene">In a frame</a><a href="#replay">Recorded traffic</a><a href="#need">Need</a><a href="#review">Review planner</a><a href="#audit">Audit</a><a href="#method">Method</a>
     </nav>
     <button class="iconbtn" id="theme" type="button" aria-label="Switch between light and dark theme">◐ Theme</button>
     <a class="iconbtn" href="https://github.com/vajja1405/labelbudget">GitHub</a>
@@ -246,7 +280,7 @@ footer .wrap { display: flex; gap: 16px; justify-content: space-between; flex-wr
 <section class="hero" aria-labelledby="hero-title">
   <p class="eyebrow">Evaluation labels are the answer key</p>
   <h1 id="hero-title">How many missing labels can an evaluation check absorb before its verdict is wrong?</h1>
-  <p class="lead">labelbudget plants label errors into evaluation labels, finds where a check's pass/fail flips, says what label quality the check needs, and sizes the blind audit that would show it. Then it asks the same question of recorded freeway traffic. Every number below comes from the Python tool, or from a JavaScript port of it that the tests check against Python.</p>
+  <p class="lead">labelbudget plants label errors into evaluation labels, finds where a check's pass/fail flips, says what label quality the check needs, and sizes the blind audit that would show it. Then it asks the same question of recorded freeway traffic. Every computed number below comes from the Python tool, or from a JavaScript port of it that the tests check against Python. Numbers from published papers are quoted, with the paper linked.</p>
   <div class="tiles">
     <div class="tile"><div class="big num" id="tile-flip">3.94%</div><p>of labels missing, all on objects the model also missed, turn a failing far-range recall check into a <b>PASS</b>. Nothing else moves.</p></div>
     <div class="tile"><div class="big num" id="tile-need">98.94%</div><p>label recall in the slice is what a <b>PASS at 0.94</b> against a 0.93 bar needs before you can trust it.</p></div>
@@ -254,10 +288,10 @@ footer .wrap { display: flex; gap: 16px; justify-content: space-between; flex-wr
   </div>
   <div class="hero-cta">
     <a class="btn primary" href="#demo">Try it</a>
-    <a class="btn" href="#replay">See it on real traffic</a>
+    <a class="btn" href="#replay">See it on recorded traffic</a>
     <a class="btn" href="https://github.com/vajja1405/labelbudget">Read the code</a>
   </div>
-  <a class="strip" href="#replay"><span class="pill">Real traffic</span><span id="strip-text">Scenarios cut from a recorded freeway: take away one vehicle's label and a failing run passes.</span><span class="go" aria-hidden="true">Jump to it →</span></a>
+  <a class="strip" href="#replay"><span class="pill">Recorded traffic</span><span id="strip-text">Scenarios cut from a recorded freeway: take away one vehicle's label and a failing run passes.</span><span class="go" aria-hidden="true">Jump to it →</span></a>
 </section>
 
 <section class="block" id="demo" aria-labelledby="demo-title">
@@ -265,7 +299,7 @@ footer .wrap { display: flex; gap: 16px; justify-content: space-between; flex-wr
   <p class="intro" id="demo-intro">The check: recall ≥ 0.93 for cars, trucks and motorcycles in the ego lane at 150–250 m. On complete labels the model's recall there is 0.893, so the check should fail. Now take labels away.</p>
   <div class="card">
     <div class="controls">
-      <div class="control" style="flex:1; min-width:260px">
+      <div class="control" style="flex:1 1 260px; min-width:min(260px, 100%)">
         <label for="rate">Labels missing in the slice: <output id="rate-out" for="rate">4.00%</output></label>
         <input type="range" id="rate" min="0" max="24" step="1" value="16" aria-describedby="rate-hint">
         <span class="small" id="rate-hint">0% to 6%, in steps of 0.25%</span>
@@ -279,10 +313,11 @@ footer .wrap { display: flex; gap: 16px; justify-content: space-between; flex-wr
         </div>
       </div>
     </div>
-    <div class="grid2" aria-live="polite">
+    <div class="grid2">
       <div class="card verdict" id="card-recall"></div>
       <div class="card verdict" id="card-precision"></div>
     </div>
+    <p class="sr" id="demo-status" role="status"></p>
     <p class="takeaway" id="demo-takeaway"></p>
   </div>
   <div class="card" style="margin-top:16px">
@@ -319,19 +354,19 @@ footer .wrap { display: flex; gap: 16px; justify-content: space-between; flex-wr
 
 <section class="block" id="evidence" aria-labelledby="evidence-title">
   <h2 id="evidence-title">Is this a real problem?</h2>
-  <p class="intro">Three published findings sit behind the demo. None of them is about this tool, and only the first is about driving data.</p>
+  <p class="intro">Three published findings sit behind the demo. None of them is about this tool. The first is about driving data, and the second also re-annotated two driving datasets, KITTI and Cityscapes, where the score moved both ways.</p>
   <div class="tiles">
-    <div class="tile"><div class="big num">+430 / −41</div><p><b>Answer keys miss objects, mostly the hard ones.</b> Three researchers re-annotated 97 KITTI validation images, picked by detector uncertainty. They added 430 boxes and removed 41. The added ones were mostly cars that were occluded, far away or cut off by the image edge. <a href="https://arxiv.org/abs/2605.12303">Kassem Sbeyti et al., 2026, preprint</a></p></div>
+    <div class="tile"><div class="big num">+430 / −41</div><p><b>Answer keys miss objects, mostly the hard ones.</b> Three researchers re-annotated 97 KITTI validation images, sampled across three levels of detector uncertainty. They added 430 boxes and removed 41. The added ones were mostly cars that were occluded, far away or cut off by the image edge. <a href="https://arxiv.org/abs/2605.12303">Kassem Sbeyti et al., 2026, preprint</a></p></div>
     <div class="tile"><div class="big num">70.5 → 63.7</div><p><b>Completing the labels moves the score.</b> When COCO images were re-annotated more completely, measured recall (AR10) fell for all six detectors tested. These are Grounding DINO's numbers. <a href="https://arxiv.org/abs/2609.21822v1">Penquitt et al., 2026, preprint</a></p></div>
     <div class="tile"><div class="big num">58% vs 74%</div><p><b>Reviewing a draft does not recover everything it left out.</b> Clinicians shown pre-filled suggestions annotated a median 58% of the spans the suggestions missed. Clinicians working without them: 74%. <a href="https://arxiv.org/abs/2103.04725">Levy et al., CHI 2021</a></p></div>
   </div>
-  <p class="takeaway">What nothing public measures for driving data: how often an auto-labeler's misses are the model's misses too, and how much harder those are for a reviewer to find. The <a href="#review">review planner</a> takes both as inputs, and the <a href="#audit">blind audit</a> is how to measure them.</p>
+  <p class="takeaway">What I could not find measured in public for driving data: how often an auto-labeller's misses are the model's misses too, and how much harder those are for a reviewer to find. The <a href="#review">review planner</a> takes both as inputs, and the <a href="#audit">blind audit</a> is how to measure them.</p>
 </section>
 
 <section class="block" id="replay" aria-labelledby="replay-title">
   <p class="eyebrow">Recorded traffic, modelled test</p>
-  <h2 id="replay-title">The same question on real traffic</h2>
-  <p class="intro" id="replay-intro">Five minutes of a Los Angeles freeway, recorded from a rooftop. Every vehicle that keeps its lane for ten seconds becomes a test scenario, two checks run on each one, and then labels are taken away.</p>
+  <h2 id="replay-title">The same question on recorded traffic</h2>
+  <p class="intro" id="replay-intro">Five minutes of a Los Angeles freeway, recorded from a rooftop. Every car or truck that keeps its lane for ten seconds becomes a test scenario, two checks run on each one, and then labels are taken away.</p>
   <div class="prov" role="note">
     <div><span class="pill">Recorded</span><span id="rp-credit">Vehicle trajectories: NGSIM US-101, U.S. Department of Transportation, Federal Highway Administration, CC BY-SA 3.0.</span></div>
     <div><span class="pill">Modelled</span><span>The planner, both checks, the planted hazard and the missing labels are models. Nothing here is a result about a real driving system.</span></div>
@@ -423,6 +458,7 @@ footer .wrap { display: flex; gap: 16px; justify-content: space-between; flex-wr
         <li>The planner is a textbook car-following model. It brakes hard for cut-ins that the recorded drivers handled, so these failures say nothing about a real planner.</li>
         <li id="rp-limit-drift">Other vehicles do not react to the simulated ego. Runs that end in a side or rear contact are set aside as replay artefacts.</li>
         <li>Boxes are axis-aligned, and a vehicle counts as in the ego's path as soon as the two boxes overlap across the road.</li>
+        <li>Traffic outside the recorded stretch does not exist. A vehicle is only there once the cameras pick it up, so near the start of the stretch the lane behind the ego can look empty when it is not.</li>
         <li>The hazard is planted, not observed. The lane change is judged at the moment it is chosen and is drawn, not simulated: no straddling, no slowing down to make a gap, no curve, no vehicle dynamics.</li>
         <li>The sideways move is taken to last 4 s, the short end of measured lane changes. The README repeats the run with 6 s; the pattern holds.</li>
         <li>A missing label removes a whole track. Late starts, dropped frames and misplaced boxes are not modelled. “Lane changers first” is a stress case, not a claim about real errors.</li>
@@ -473,13 +509,13 @@ footer .wrap { display: flex; gap: 16px; justify-content: space-between; flex-wr
 
 <section class="block" id="review" aria-labelledby="review-title">
   <h2 id="review-title">Plan the review of auto-labels</h2>
-  <p class="intro">Evaluation labels can be drafted by an auto-labeler and then reviewed by people. If the auto-labeler shares the model's blind spots, the labels it misses are the silent kind. How much of the draft's misses does review have to catch for the check above to keep its right answer? And what if review finds the misses the model also missed less often than the others? Then what review leaves behind is exactly the kind that inflates recall.</p>
+  <p class="intro">Evaluation labels can be drafted by an auto-labeller and then reviewed by people. If the auto-labeller shares the model's blind spots, the labels it misses are the silent kind. What share of the draft's misses does review have to catch for the demo's recall check to keep its right answer? And what if review finds the misses the model also missed less often than the others? Then what review leaves behind is exactly the kind that inflates recall.</p>
   <div class="grid-side">
     <div class="card" id="review-form">
       <div class="assume"><b>A planning model, not a measurement.</b> Every input is an assumption you choose. The starting values are illustrative. Measure the real values with a blind audit.</div>
       <div class="slider-row"><div class="top-line"><label for="rv-r">Model's true recall in the slice</label><output class="valueout" id="rv-r-out"></output></div><input type="range" id="rv-r" min="0.8" max="0.99" step="0.001"><div class="hint">Default from the synthetic data: 1,407 of 1,575 objects</div></div>
       <div class="slider-row"><div class="top-line"><label for="rv-t">Pass bar</label><output class="valueout" id="rv-t-out"></output></div><input type="range" id="rv-t" min="0.8" max="0.99" step="0.005"></div>
-      <div class="slider-row"><div class="top-line"><label for="rv-a">Auto-labeler recall (draft contains)</label><output class="valueout" id="rv-a-out"></output></div><input type="range" id="rv-a" min="0.8" max="1" step="0.005"></div>
+      <div class="slider-row"><div class="top-line"><label for="rv-a">Auto-labeller recall (share of real objects in the draft)</label><output class="valueout" id="rv-a-out"></output></div><input type="range" id="rv-a" min="0.8" max="1" step="0.005"></div>
       <div class="slider-row"><div class="top-line"><label for="rv-s">Shared blind spots</label><output class="valueout" id="rv-s-out"></output></div><input type="range" id="rv-s" min="0" max="1" step="0.05"><div class="hint">0 = the draft misses objects independently of the model; 1 = it misses the same objects</div></div>
       <div class="slider-row"><div class="top-line"><label for="rv-c">Review catches, of the draft's misses</label><output class="valueout" id="rv-c-out"></output></div><input type="range" id="rv-c" min="0" max="1" step="0.01"><div class="hint" id="rv-c-hint">With the next slider below 1×, this is the rate on misses of objects the model found</div></div>
       <div class="slider-row"><div class="top-line"><label for="rv-h">…and of the misses the model also missed</label><output class="valueout" id="rv-h-out"></output></div><input type="range" id="rv-h" min="0" max="1" step="0.05"><div class="hint">1× = review finds them as well as the others. Below 1×, they are harder to find, as small and distant objects tend to be</div></div>
@@ -495,16 +531,17 @@ footer .wrap { display: flex; gap: 16px; justify-content: space-between; flex-wr
       <p class="small" id="preset-note"></p>
     </div>
     <div class="card">
-      <div id="review-out" aria-live="polite"></div>
+      <div id="review-out"></div>
+      <p class="sr" id="review-status" role="status"></p>
       <div class="chart" id="review-chart"></div>
-      <p class="small">Recall the check would see as review catches more of the draft's misses. The shaded part gives the wrong verdict. Lower the last slider and the line flattens, then rises: review removes the harmless misses and keeps the silent ones.</p>
+      <p class="small">Recall the check would see as review catches more of the draft's misses. The shaded part gives the wrong verdict. Lower the last slider and the line flattens, then rises: review removes the visible misses and keeps the silent ones.</p>
       <div class="cli"><pre><code id="review-cli"></code></pre></div>
     </div>
   </div>
 </section>
 
 <section class="block" id="audit" aria-labelledby="audit-title">
-  <h2 id="audit-title">Close the loop with a blind audit</h2>
+  <h2 id="audit-title">Check the labels with a blind audit</h2>
   <p class="intro" id="audit-intro">Suppose the labels really are missing 4% of these far vehicles, all of them objects the model also missed. The recall check now passes. A blind re-label of randomly chosen frames, done without the labels in view, measures the misses and corrects the recall.</p>
   <div class="card">
     <div class="controls">
@@ -517,13 +554,16 @@ footer .wrap { display: flex; gap: 16px; justify-content: space-between; flex-wr
     <div class="legend" id="audit-legend"></div>
     <div class="chart" id="audit-chart"></div>
     <p class="small" id="audit-caption"></p>
-    <div class="drawdetail"><h3 id="draw-title">One draw</h3><pre><code id="draw-detail"></code></pre></div>
+    <div class="drawdetail"><h3 id="draw-title">One draw</h3>
+      <div class="drawpick"><label for="draw-pick">Show draw</label><input type="number" id="draw-pick" min="0" step="1"></div>
+      <pre><code id="draw-detail"></code></pre></div>
+    <details class="table"><summary>Show the numbers</summary><div class="tablewrap" id="audit-table"></div></details>
   </div>
 </section>
 
 <section class="block" id="method" aria-labelledby="method-title">
   <h2 id="method-title">How it works</h2>
-  <p class="intro">Four small ideas, each checked by tests. Everything on this page comes from the Python package; the calculators run a JavaScript port that the test suite checks against Python.</p>
+  <p class="intro">Four small ideas, each checked by tests. Every computed number on this page comes from the Python package; the calculators and the replay viewer run JavaScript ports that the test suite checks against Python.</p>
   <div class="steps">
     <div class="card"><h3><span class="n">1</span>Plant, re-match, re-score</h3>
       <p class="note">For each share of missing labels and each overlap, drop labels inside the check's slice in seeded trials, re-match only the frames that changed, and re-score the check. The overlap o says where misses land: round(o·k) of k misses go to objects the model also missed, the rest at random.</p></div>
@@ -549,7 +589,7 @@ footer .wrap { display: flex; gap: 16px; justify-content: space-between; flex-wr
         <li>2D centres only: no box size, heading or tracking errors yet.</li>
         <li>Audits are assumed blind and correct.</li>
         <li>The review planner's inputs are assumptions. Only the catch rate has outside anchors, and they come from clinical text, not driving.</li>
-        <li>The <a href="#replay">real-traffic section</a> has its own limits, listed there.</li>
+        <li>The <a href="#replay">recorded-traffic section</a> has its own limits, listed there.</li>
       </ul></div>
     <div class="card"><h3>Run it yourself</h3>
       <p class="note">Python 3.9 or newer, standard library only, nothing to install.</p>

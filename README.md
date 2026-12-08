@@ -26,7 +26,7 @@ measured. Take a check a model owner already gates on (a metric, a slice of the 
 1. How many label errors, and of which kind, does it take to flip that check's verdict? (`check`)
 2. So what label quality does the check need, and how big a blind audit shows the labels meet it?
    (`need`, `plan`)
-3. If an auto-labeler drafts the evaluation labels and people review the draft, how much of what
+3. If an auto-labeller drafts the evaluation labels and people review the draft, how much of what
    the draft missed must review catch for the verdict to stay right? (`review`)
 4. Given an audit, does a recall verdict survive the label misses that are really there? (`audit`)
 5. When recorded drives are replayed as scenario tests, which labels decide a test's verdict, and
@@ -34,9 +34,9 @@ measured. Take a check a model owner already gates on (a metric, a slice of the 
 
 **Two findings.** On synthetic frames, the same share of missing labels either trips an alarm or
 silently turns a FAIL into a PASS; which one depends on whether the model also missed those
-objects. On five minutes of recorded freeway traffic, 33 of 142,735 vehicle labels can each turn
-a failure of one scenario test into a pass, and the labels that decide a second test sit
-somewhere else around the car.
+objects. On five minutes of recorded freeway traffic, replayed through two modelled checks, 31 of
+the first check's 32 failures pass when one particular vehicle label is removed, and the labels
+that decide the second check sit somewhere else around the car.
 
 ## What the chart shows
 
@@ -58,7 +58,7 @@ FAIL is wrong too, but someone will go looking.
 passes for the wrong reason.
 
 The silent case is the one to worry about when the answer key can share the model's blind spots,
-for example evaluation labels drafted by an auto-labeler similar to the model and reviewed with
+for example evaluation labels drafted by an auto-labeller similar to the model and reviewed with
 the draft in view. How often that happens is not measured here; it is an input (see Limits).
 
 **The math.** Let the true recall be r and the pass bar t. If a share m of the slice's labels is
@@ -78,17 +78,19 @@ The tests check both against the simulation at o = 0, 0.25, 0.5, 0.75 and 1.
 
 ## Is this a real problem?
 
-Three published findings sit behind these questions. None of them is about this tool, and only
-the first is about driving data.
+Three published findings sit behind these questions. None of them is about this tool. The first
+is about driving data, and the second covers two driving datasets as well as COCO.
 
 - **Answer keys miss objects, and mostly the hard ones.** Three researchers independently
-  re-annotated 97 KITTI validation images, picked by detector uncertainty (so this is not a
-  dataset-wide rate). They added 430 boxes and removed 41. The added boxes were mostly cars that
+  re-annotated 97 KITTI validation images, sampled across three levels of detector uncertainty (so
+  this is not a dataset-wide rate). They added 430 boxes and removed 41. The added boxes were mostly cars that
   were heavily occluded, small and far away, or cut off by the image edge.
   ([Kassem Sbeyti et al., 2026, preprint](https://arxiv.org/abs/2605.12303))
-- **Completing the labels moves the score.** When a 2026 study re-annotated COCO images more
-  completely, measured recall (AR10) fell for all six detectors it tested, for example from 70.5
-  to 63.7 for Grounding DINO. ([Penquitt et al., 2026, preprint](https://arxiv.org/abs/2609.21822v1))
+- **Completing the labels moves the score, in either direction.** When a 2026 study re-annotated
+  COCO images more completely, measured recall (AR10) fell for all six detectors it tested, for
+  example from 70.5 to 63.7 for Grounding DINO. The same study re-annotated two driving datasets,
+  KITTI and Cityscapes, and there the score moved both ways, depending on the dataset and the
+  detector. ([Penquitt et al., 2026, preprint](https://arxiv.org/abs/2609.21822v1))
 - **Reviewing a draft does not recover everything the draft left out.** Open Images built its
   image-level labels by having people verify candidates proposed by a classifier. Two experts who
   audited 100 random images estimated the recall of those labels at 43%
@@ -97,8 +99,8 @@ the first is about driving data.
   left out, against 74% for clinicians working without them
   ([Levy et al., 2021](https://arxiv.org/abs/2103.04725)).
 
-What nothing public measures for driving data is how often an auto-labeler's misses are the
-model's misses too, or how much harder those shared misses are for a reviewer to find. Both are
+What I could not find measured in public for driving data is how often an auto-labeller's misses
+are the model's misses too, or how much harder those shared misses are for a reviewer to find. Both are
 inputs below, and the audit at the end is how to measure them.
 
 ## What label quality does a check need?
@@ -122,7 +124,7 @@ recall 0.940 against a pass bar of 0.930: PASS
 Label recall is the share of real objects that have a label. In the worst case, a PASS by a margin
 of 0.01 is only as good as labels that miss fewer than 1.06% of the slice's objects. The same works for precision,
 where random misses are the worst case: a precision FAIL at 0.92 against 0.93 could be a label
-artifact if more than 1.08% of the slice's objects are missing from the labels.
+artefact if more than 1.08% of the slice's objects are missing from the labels.
 
 `check` prints the same requirement for each check it sweeps. In the demo the precision check
 needs label recall >= 97.19% (otherwise random misses cause a visible false FAIL) and the recall
@@ -131,8 +133,8 @@ check needs 96.06% (otherwise misses on model misses cause a silent false PASS).
 ## Planning an auto-label review
 
 The silent case needs an answer key that shares the model's blind spots. One way to get one is to
-draft evaluation labels with an auto-labeler similar to the model. `review` is a closed-form
-planner for that pipeline in one slice. You choose the model's true recall, the auto-labeler's
+draft evaluation labels with an auto-labeller similar to the model. `review` is a closed-form
+planner for that pipeline in one slice. You choose the model's true recall, the auto-labeller's
 recall, how far its misses line up with the model's (`--shared`: 0 = independently, 1 = the same
 objects), and the share of the draft's misses that review adds back (`--catch`). Every input is an
 assumption; `audit` measures the real values.
@@ -140,8 +142,8 @@ assumption; `audit` measures the real values.
 ```
 $ python3 -m labelbudget review --true-recall 0.8933 --min 0.93 --auto-recall 0.93 --shared 0.9 --catch 0.6
 A planning model: every input is an assumption. Measure with `audit`.
-- Draft: the auto-labeler misses 7.00% of the real objects in the slice; 90.47% of those are objects
-  the model also missed.
+- Draft: the auto-labeller misses 7.00% of the real objects in the slice; 90.47% of those are
+  objects the model also missed.
 - After review (catches 60% of the draft's misses): 2.80% still missing, so label recall is 97.20%.
 - Recall the check sees: 0.916 (true 0.893) -> FAIL, which is right.
 - Review must catch at least 37.2% of the draft's misses for the verdict to stay right.
@@ -162,15 +164,15 @@ re-matching, to within 0.002.
 **The verdict breaks when review finds the shared misses less well.** The misses that inflate
 recall are on objects the model also missed, often small or distant ones, which are also the
 hardest for a person to spot. `--hard-ratio h` says review adds back h times as large a share of
-those as of the others. Then review removes the harmless misses first and leaves the silent ones.
+those as of the others. Then review removes the visible misses first and leaves the silent ones.
 At h = 0.5 the same draft needs review to catch at least 75.0% of the other misses instead of
 37.2%, so the same 60% review now ends in a wrong PASS:
 
 ```
 $ python3 -m labelbudget review --true-recall 0.8933 --min 0.93 --auto-recall 0.93 --shared 0.9 --catch 0.6 --hard-ratio 0.5
 A planning model: every input is an assumption. Measure with `audit`.
-- Draft: the auto-labeler misses 7.00% of the real objects in the slice; 90.47% of those are objects
-  the model also missed.
+- Draft: the auto-labeller misses 7.00% of the real objects in the slice; 90.47% of those are
+  objects the model also missed.
 - After review (catches 60% of the draft's misses on objects the model found and 30% of those on
   objects it also missed): 4.70% still missing, so label recall is 95.30%; 94.32% of what is still
   missing are objects the model also missed.
@@ -184,7 +186,9 @@ A planning model: every input is an assumption. Measure with `audit`.
 ```
 
 A blind second pass that catches 90% keeps the right FAIL at h = 0.5 (the check sees 0.925).
-Below h = 0.38 no catch rate is enough.
+Below h = 0.38 no catch rate is enough. The 90% is an assumption: at 74%, the rate of the
+clinicians who worked without suggestions, review falls just short of the 75.0% needed, and the
+check sees 0.930 and passes.
 
 Review leaves A (1 - h c) misses on objects the model also missed and B (1 - c) on the others,
 where A and B split the draft's misses. Measured recall, (r - B (1 - c)) / (1 - A (1 - h c) - B (1 - c)),
@@ -192,10 +196,10 @@ is a ratio of two linear functions of c, so it crosses the bar at most once. `re
 crossing, or, when there is none, the hard ratio that would restore one. It also reports how
 shared the blind spots must be before the verdict goes wrong.
 
-So the verdict rests on two numbers, `--shared` and `--hard-ratio`, that nobody has published
-for driving labels. The planner does not guess them. It says they are the ones to measure.
+So the verdict rests on two numbers, `--shared` and `--hard-ratio`, for which I found no
+published value for driving labels. The planner does not guess them. It says they are the ones to measure.
 
-## Closing the loop: a blind audit
+## Checking the labels: a blind audit
 
 `audit` compares a blind re-label of randomly chosen frames (done without the existing labels in
 view) with the labels and the predictions. It measures m, the share of real objects missing from
@@ -236,8 +240,14 @@ under CC BY-SA 3.0. [logs/README.md](logs/README.md) gives the source, the licen
 changed and how to rebuild the file.
 
 **The scenarios.** Every car or truck that keeps its lane through a 10 s window is the ego of one
-scenario, together with every vehicle that comes within 120 m of it. That gives 2,594 scenarios
-holding 142,735 vehicle labels.
+scenario, together with every vehicle that comes within 120 m of it. That gives 2,764 scenarios.
+93 are left out because the check already fails at the first step, before the planner has done
+anything, and 77 because the run on complete labels ends in a replay artefact. The 2,594 that
+remain hold 142,735 vehicle labels.
+
+A label here is one vehicle in one scenario. Every car or truck takes its turn as the ego, so the
+same ten seconds of a vehicle's track sits in about 33 scenarios: the 142,735 labels are 4,265
+distinct ten-second tracks. A real drive log has one ego, which is what each scenario stands for.
 
 **Two modelled checks** run on each scenario:
 
@@ -245,38 +255,48 @@ holding 142,735 vehicle labels.
   Intelligent Driver Model (Treiber, Hennecke and Helbing, Physical Review E 62, 2000, with that
   paper's parameters) sets its speed. Everyone else replays the recording. A run fails on a
   collision with a vehicle ahead, a time to collision under 1.5 s, or braking harder than
-  4.05 m/s².
+  4.05 m/s². The 1.5 s is the conflict threshold of FHWA's Surrogate Safety Assessment Model, and
+  4.05 m/s² is the longitudinal comfort bound of the nuPlan benchmark.
 - **Hazard, open loop.** A 0.6 m hazard, a pothole say, sits in the ego's lane 5 s ahead. Until
   it is too late to clear it, the planner looks for a gap in a next lane: nobody alongside, and
-  neither the ego nor the vehicle that would follow it braking harder than 4.05 m/s². It takes
-  the first safe gap. If none comes, the ego drives over the hazard and the run fails. Bounding
-  the follower's braking is the safety criterion of the MOBIL lane-change model (Kesting, Treiber
-  and Helbing, Transportation Research Record 1999, 2007).
+  neither the ego nor the vehicle that would follow it asked to brake harder than 4.05 m/s², where
+  the braking is what the Intelligent Driver Model asks of each. It takes the first such gap. If
+  none comes, the ego drives over the hazard and the run fails. Bounding the follower's braking is
+  the safety criterion of the MOBIL lane-change model (Kesting, Treiber and Helbing, Transportation
+  Research Record 1999, 2007), which uses 4 m/s²; here the bound is the following check's
+  4.05 m/s², and it applies to the ego too.
 
-A missing label removes that vehicle's whole track from what the planner and the check see.
+A missing label removes that vehicle's whole track from what the planner and the check see. In the
+hazard check the hazard has a label too, and it can go missing like any other: without it the
+planner has nothing to avoid, and the run passes.
 
 **What comes out** of `python3 -m labelbudget replay` (about half a minute; the full output is at
 the end of this section):
 
 1. **A few labels carry the test.** With complete labels the following check fails 32 scenarios.
    31 of them pass when one particular label is removed, and only 33 labels can do that: 0.023%
-   of all the labels. In 23 of the 32 failures, the vehicle that set it off was changing into the
+   of all the labels, or 33 of the 4,265 tracks (0.8%). In 23 of the 32 failures, the vehicle that set it off was changing into the
    ego's lane.
-2. **The other check hangs on other labels.** The hazard check fails 1,526 scenarios (in
-   rush-hour traffic there is often no safe gap), and 1,487 of them pass when one vehicle label is
-   removed. 2,436 labels can do that: 785 alongside the ego, 868 behind it, 783 ahead of it. None
-   of those passes is real: with every label present, the gap the planner took was not safe.
+2. **The other check hangs on other labels.** The hazard check fails 1,526 scenarios (in most
+   scenarios of this rush-hour recording no gap passes the test in time), and 1,487 of them pass
+   when one vehicle label is removed. 2,436 labels can do that: 785 alongside the ego, 868 behind
+   it, 783 ahead of it. None of those passes is real: with every label present, the gap the
+   planner took fails that test.
 3. **So which misses hurt depends on the check** (the chart). With 5% of the labels missing at
    random, 5.4% of the following check's real failures pass, and 12.5% of the hazard check's.
    Put the same 5% on vehicles that change lanes first, and it is 47.5% and 6.6%. That second
-   placement is a stress case, not a claim about where real label errors fall.
+   placement is a stress case, not a claim about where real label errors fall. The hazard's own
+   label is one of the labels: with it never missing, the hazard check's shares are 7.9% and 5.2%.
 4. **A failure count can hold steady while its contents change.** With labels missing at random,
    the following check reports about 32 failures at every rate. At 10% it hides 3.48 real
-   failures per run, creates 3.68 new ones, and reports 31.74.
+   failures per run, sets 0.46 aside as replay artefacts, creates 3.68 new ones, and reports
+   31.74.
 5. **Passes can be hollow.** At 5% missing at random, about 22 of the following check's passes
    per run and about 285 of the hazard check's are not real: the ego drove through a vehicle
-   that had no label, or moved into a gap that was not there. The suite's own output cannot
-   show this.
+   that had no label, moved into a gap that was not there, or drove over a hazard that had no
+   label. Some of these are the hidden failures of point 3; the others are scenarios that pass on
+   complete labels too, where the verdict is right but the run behind it is not. The suite's own
+   output cannot show this.
 6. **A scope drawn for one check can leave out what another needs.** "The ego's path, up to 20 m
    ahead" covers 1.4% of the labels and holds 31 of the 33 that decide the following check, but
    6 of the 2,436 that decide the hazard check. Add the next lanes within 20 m: that covers 9.6%
@@ -290,9 +310,10 @@ NHTSA, 2004). With 6 s instead, the check fails 1,610 scenarios instead of 1,526
 those still pass when one label is removed (`--lane-change-seconds 6`).
 
 These are findings about a model on one recording. The planner is a textbook car-following
-model, and the 32 failures say nothing about any real planner. What should carry over is the
-structure: a scenario test reads a small, check-specific set of labels, and a missing one
-changes the verdict without a trace. The limits are listed under [Limits](#limits).
+model, and the 32 failures say nothing about any real planner. What may carry over, and is worth
+checking on a real stack, is the structure: a scenario test reads a small, check-specific set of
+labels, and a missing one can change the verdict with nothing in the suite's output to show it.
+The limits are listed under [Limits](#limits).
 
 <details>
 <summary>The full output of <code>python3 -m labelbudget replay</code></summary>
@@ -316,12 +337,13 @@ Following check (closed loop): no collision, time to collision >= 1.5 s, braking
   how the vehicle that set off each failure got ahead: 23 changes into the ego's lane, 7 edges into
     the ego's path, 2 other
   31 of the 32 failures pass when one label is removed; 33 labels do that (0.023% of all labels)
-  one label removed from a passing scenario (2,838 tried): 407 still pass while the ego drives
-    through the unlabelled vehicle, 41 fail, 6 end as replay artefacts
+  one label removed from a passing scenario (the 2,838 labels of vehicles that were the one ahead at
+    some step): 407 still pass while the ego drives through the unlabelled vehicle, 41 fail, 6 end
+    as replay artefacts
 
 Hazard check (open loop): a 0.6 m hazard in the ego's lane, 5 s ahead; leave the lane if a gap is
-safe
-  a lane change takes 4 s; a gap is safe when nobody is alongside, and neither the ego nor the
+acceptable
+  a lane change takes 4 s; a gap is acceptable when nobody is alongside, and neither the ego nor the
     vehicle that would follow it has to brake harder than 4.05 m/s^2
   complete labels: 1,059 PASS, 1,526 FAIL (drove over the hazard); 9 scenarios left out (the ego is
     not in a through lane)
@@ -331,38 +353,39 @@ safe
 
 Labels missing (100 runs of the whole suite at each rate; averages per run)
   following check, 32 real failures
-    labels missing        rate    hidden            created   reported   hollow passes
-    at random             0.5%      0.27 ( 0.8%)      0.16      31.88        1.91
-    at random             1.0%      0.44 ( 1.4%)      0.37      31.90        4.14
-    at random             2.0%      0.73 ( 2.3%)      0.80      32.03        8.50
-    at random             5.0%      1.72 ( 5.4%)      1.76      31.82       22.30
-    at random            10.0%      3.48 (10.9%)      3.68      31.74       47.52
-    at random            20.0%      6.73 (21.0%)      6.99      31.37      108.07
-    lane changers first   0.5%      1.98 ( 6.2%)      0.11      30.01        1.39
-    lane changers first   1.0%      3.68 (11.5%)      0.25      28.39        2.61
-    lane changers first   2.0%      6.72 (21.0%)      0.42      25.34        5.33
-    lane changers first   5.0%     15.21 (47.5%)      0.64      17.06       15.79
-    lane changers first  10.0%     22.10 (69.1%)      0.86      10.63       39.04
-    lane changers first  20.0%     25.01 (78.2%)      1.85       8.72      100.57
+    labels missing        rate    hidden          set aside   created   reported  hollow passes
+    at random             0.5%      0.27 ( 0.8%)       0.01      0.16      31.88           1.91
+    at random             1.0%      0.44 ( 1.4%)       0.03      0.37      31.90           4.14
+    at random             2.0%      0.73 ( 2.3%)       0.04      0.80      32.03           8.50
+    at random             5.0%      1.72 ( 5.4%)       0.22      1.76      31.82          22.30
+    at random            10.0%      3.48 (10.9%)       0.46      3.68      31.74          47.52
+    at random            20.0%      6.73 (21.0%)       0.89      6.99      31.37         108.12
+    lane changers first   0.5%      1.98 ( 6.2%)       0.12      0.11      30.01           1.39
+    lane changers first   1.0%      3.68 (11.5%)       0.18      0.25      28.39           2.61
+    lane changers first   2.0%      6.72 (21.0%)       0.36      0.42      25.34           5.33
+    lane changers first   5.0%     15.21 (47.5%)       0.37      0.64      17.06          15.79
+    lane changers first  10.0%     22.10 (69.1%)       0.13      0.86      10.63          39.05
+    lane changers first  20.0%     25.01 (78.2%)       0.12      1.85       8.72         100.67
   hazard check, 1,526 real failures
-    labels missing        rate    hidden            created   reported   hollow passes
-    at random             0.5%     19.75 ( 1.3%)      0.00    1506.25       29.88
-    at random             1.0%     38.95 ( 2.6%)      0.00    1487.05       58.45
-    at random             2.0%     76.53 ( 5.0%)      0.00    1449.47      115.26
-    at random             5.0%    190.01 (12.5%)      0.00    1335.99      284.56
-    at random            10.0%    363.31 (23.8%)      0.00    1162.69      547.39
-    at random            20.0%    664.34 (43.5%)      0.00     861.66     1014.06
-    lane changers first   0.5%      6.61 ( 0.4%)      0.00    1519.39       11.56
-    lane changers first   1.0%     14.55 ( 1.0%)      0.00    1511.45       24.76
-    lane changers first   2.0%     31.95 ( 2.1%)      0.00    1494.05       53.65
-    lane changers first   5.0%    100.09 ( 6.6%)      0.00    1425.91      158.85
-    lane changers first  10.0%    251.39 (16.5%)      0.00    1274.61      385.22
-    lane changers first  20.0%    573.06 (37.6%)      0.00     952.94      875.67
-  hidden   = real failures that now pass
-  created  = passing scenarios that now fail
-  reported = failures the suite reports: the real ones it still catches plus the created ones
-  hollow   = passes that are not real: the ego drove through an unlabelled vehicle (following), or
-             moved into a gap that was not there or over an unlabelled hazard (hazard)
+    labels missing        rate    hidden          set aside   created   reported  hollow passes
+    at random             0.5%     19.75 ( 1.3%)       0.00      0.00    1506.25          29.88
+    at random             1.0%     38.95 ( 2.6%)       0.00      0.00    1487.05          58.45
+    at random             2.0%     76.53 ( 5.0%)       0.00      0.00    1449.47         115.26
+    at random             5.0%    190.01 (12.5%)       0.00      0.00    1335.99         284.56
+    at random            10.0%    363.31 (23.8%)       0.00      0.00    1162.69         547.39
+    at random            20.0%    664.34 (43.5%)       0.00      0.00     861.66        1014.06
+    lane changers first   0.5%      6.61 ( 0.4%)       0.00      0.00    1519.39          11.56
+    lane changers first   1.0%     14.55 ( 1.0%)       0.00      0.00    1511.45          24.76
+    lane changers first   2.0%     31.95 ( 2.1%)       0.00      0.00    1494.05          53.65
+    lane changers first   5.0%    100.09 ( 6.6%)       0.00      0.00    1425.91         158.85
+    lane changers first  10.0%    251.39 (16.5%)       0.00      0.00    1274.61         385.22
+    lane changers first  20.0%    573.06 (37.6%)       0.00      0.00     952.94         875.67
+  hidden    = real failures that now pass
+  set aside = real failures whose run now ends in a replay artefact: neither hidden nor reported
+  created   = passing scenarios that now fail
+  reported  = failures the suite reports: the real ones it still catches plus the created ones
+  hollow    = passes that are not real: the ego drove through an unlabelled vehicle (following), or
+              moved into a gap that was not there or over an unlabelled hazard (hazard)
 
 Where the deciding labels are (regions around the ego; share of the 142,735 labels)
     region                                          labels   following (33)   hazard (2,436)
@@ -395,6 +418,9 @@ python3 -m labelbudget replay --lane-change-seconds 6 # the hazard check under a
 python3 -m unittest                               # the test suite, a minute or two
 ```
 
+Run these from a checkout: `replay` reads the recording in `logs/`, which is not part of an
+installed package (there, pass `--log path/to/us101.json.gz`).
+
 On your own files:
 
 ```bash
@@ -421,7 +447,7 @@ file. `replay` takes `--log`, `--seconds`,
 `--hazard-seconds`, `--lane-change-seconds`, `--rates`, `--trials`, `--seed`, `--svg` and `--json`.
 `python3 -m labelbudget <command> --help` lists everything.
 
-## What a labeling team could do with it
+## What a labelling team could do with it
 
 1. **Ask for checks, not a quality number.** Collect the checks model owners already gate on, and
    turn each into a label-quality requirement for its slice with `need`.
@@ -436,7 +462,8 @@ file. `replay` takes `--log`, `--seconds`,
 5. **For scenario tests, scope labels by the checks that read them.** List the checks that consume
    a log's labels and where each check's deciding labels sit (`replay` prints both), before
    narrowing what gets labelled or reviewed. Then spend the audit there: in the recorded-traffic
-   example, about a tenth of the labels held all but one of the deciding labels of both checks.
+   example, about a tenth of each scenario's labels held all but one of the deciding labels of both
+   checks.
 
 ## Inputs
 
@@ -526,8 +553,9 @@ To add a metric or an error type, write one function and register it with a deco
 - **Overlap is an input** to `check` and `need`. `audit` measures q, the share of misses the model
   also missed, which also counts random misses that hit model misses by chance: q = o + (1 - o)(1 - R)
   for measured recall R. `audit` prints the matching `--overlap` value for recall checks.
-- **The review planner's inputs are assumptions.** Only the catch rate has outside anchors, and
-  they come from clinical text, not driving. `--shared` and `--hard-ratio` have none.
+- **The review planner's inputs are assumptions.** Only the 60% catch rate has an outside anchor,
+  and it comes from clinical text, not driving. The 90% blind rate, `--shared` and `--hard-ratio`
+  have none.
 - **Re-matching.** The closed forms ignore that a prediction freed by a dropped label can match a
   nearby label that was left unmatched instead. In the demo this moves the simulated means by under 0.001.
 - **Errors that leave the slice.** A `shift` or `class_flip` error can move a label out of the
@@ -541,8 +569,8 @@ On recorded traffic:
 
 - **The planner is a textbook model.** The Intelligent Driver Model brakes hard for cut-ins that
   the recorded drivers handled, so its failures say nothing about a real planner. The code also
-  keeps the model's desired gap from going below the standstill gap, a common guard that is not
-  in the 2000 paper.
+  caps braking at 9 m/s², about what tyres give on a dry road, and keeps the model's desired gap
+  from going below the standstill gap. Neither guard is in the 2000 paper.
 - **Nobody reacts to the ego.** The other vehicles replay their recording whatever the simulated
   ego does. Runs in which a replayed vehicle hits the ego from the side or from behind are set
   aside as replay artefacts, not counted as failures. When a following run fails, the simulated
@@ -551,7 +579,14 @@ On recorded traffic:
 - **The hazard is planted, and the manoeuvre is not simulated.** The decision is judged at the
   moment it is taken. There is no straddling the hazard, no slowing down to make a gap, no curve
   and no vehicle dynamics.
-- **A miss removes a whole track.** Late starts, dropped frames and wrong boxes are not modelled.
+- **Traffic outside the recorded stretch does not exist.** A vehicle is only there once the
+  cameras pick it up, so near the start of the stretch the lane behind the ego can look empty when
+  it is not. In 42 of the hazard check's 1,059 passes nobody is recorded behind the ego in the
+  lane it moves into.
+- **A miss removes a whole track, one scenario at a time.** Misses are drawn separately in each
+  scenario, so a vehicle can be missing from one scenario and present in another cut from the
+  same ten seconds; a real missing annotation would be missing from all of them. Late starts,
+  dropped frames and wrong boxes are not modelled.
   Boxes are axis-aligned, and the ego's path has no safety margin around it.
 - **Lane changers first is a stress case,** not a model of real label errors.
 - **In these runs a missing label never created a hazard-check failure** (the created column is

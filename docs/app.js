@@ -57,6 +57,7 @@
     tip.style.top = y + "px";
   }
   function hideTip() { tip.classList.remove("on"); }
+  document.addEventListener("keydown", function (evt) { if (evt.key === "Escape") hideTip(); });   // dismiss without moving the pointer
   function verdictOf(value, minimum) { return value >= minimum ? "PASS" : "FAIL"; }
   function statusHtml(ok, label) {
     return '<span class="status ' + (ok ? "ok" : "bad") + '"><span class="ico" aria-hidden="true">' + (ok ? "✓" : "✗") +
@@ -231,16 +232,26 @@
 
   function renderSweep() {
     $("rate-out").textContent = pc(rates[state.i]);
+    $("rate").setAttribute("aria-valuetext", pc(rates[state.i]) + " of labels missing");   // the value itself is a step number
     verdictCard($("card-recall"), RECALL, cell(RECALL, state.o, state.i));
     verdictCard($("card-precision"), PRECISION, cell(PRECISION, state.o, state.i));
     $("demo-takeaway").textContent = takeaway();
     sweepCharts.forEach(function (c) { c.update(); });
   }
+  // One short line for screen readers once a change settles, instead of both cards read out at every slider step.
+  function sayDemo() {
+    function one(name, check) {
+      var c = cell(check, state.o, state.i), seen = cellVerdict(c);
+      return name + " " + f3(c.mean) + ", " + seen + ", " + (seen === verdictOf(check.clean.value, check.min) ? "right" : "wrong") + " verdict.";
+    }
+    $("demo-status").textContent = pc(rates[state.i]) + " of labels missing. " + one("Recall", RECALL) + " " + one("Precision", PRECISION);
+  }
   $("rate").max = rates.length - 1;
   $("rate").value = state.i;
   $("rate").addEventListener("input", function (e) { state.i = +e.target.value; renderSweep(); });
+  $("rate").addEventListener("change", sayDemo);
   Array.prototype.forEach.call(document.querySelectorAll('input[name="where"]'), function (r) {
-    r.addEventListener("change", function () { state.o = +r.value; renderSweep(); });
+    r.addEventListener("change", function () { state.o = +r.value; renderSweep(); sayDemo(); });
   });
   sweepCharts = [sweepChart($("chart-recall"), RECALL), sweepChart($("chart-precision"), PRECISION)];
   sweepTable();
@@ -378,7 +389,8 @@
     needChart(a);
   }
   function needChart(a) {
-    var W = 640, H = 220, m = { l: 52, r: 18, t: 26, b: 40, w: W, h: H }, cap = 1000;
+    // the top margin leaves the point's label a row of its own under the title when the point is pinned at the cap
+    var W = 640, H = 234, m = { l: 52, r: 18, t: 40, b: 40, w: W, h: H }, cap = 1000;
     var lo = Math.max(0.001, a.minimum - 0.05), hi = Math.min(1, a.minimum + 0.05);
     var svg = newSvg($("need-chart"), W, H, "Blind audit size against the measured value, for this pass bar");
     var x = scale(lo, hi, m.l, W - m.r), y = scale(0, cap, H - m.b, m.t);
@@ -425,26 +437,28 @@
       var b = document.createElement("button");
       b.type = "button"; b.setAttribute("aria-pressed", "false");
       b.textContent = (names[String(value)] || "Preset") + " · " + fmt(value);
-      b.addEventListener("click", function () { slider.value = value; renderReview(); });
+      b.addEventListener("click", function () { slider.value = value; renderReview(); sayReview(); });
       $(box).appendChild(b);
       return { value: value, button: b };
     });
   }
   var sharedPresets = presetButtons("pre-shared", P.shared_presets, SHARED_NAMES, rv.s, function (v) { return String(v); });
   var hardPresets = presetButtons("pre-hard", P.hard_presets, HARD_NAMES, rv.h, function (v) { return v + "×"; });
-  $("preset-note").innerHTML = "Every starting value is an assumption. The two catch rates sit near results from another field, not from driving data: " +
+  $("preset-note").innerHTML = "Every starting value is an assumption. Only the catch rate for a reviewer who sees the draft, " + pc(P.catch_draft_shown, 0) +
+    ", sits near a published result, and that result is from another field, not from driving data: " +
     "clinicians shown pre-filled suggestions annotated a median 58% of the spans the suggestions left out, against 74% for clinicians working without them " +
-    '(<a href="https://arxiv.org/abs/2103.04725">Levy et al., CHI 2021</a>). No public study measures, for driving labels, how far an auto-labeler\'s misses ' +
-    "line up with a model's, or how much harder those misses are for a reviewer to find. Mostly shared and half as well are stress cases.";
+    '(<a href="https://arxiv.org/abs/2103.04725">Levy et al., CHI 2021</a>). The blind second pass\'s ' + pc(P.catch_blind, 0) +
+    " has no published anchor: it is above the 74% measured without suggestions. No public study I could find measures, for driving labels, " +
+    "how far an auto-labeller's misses line up with a model's, or how much harder those misses are for a reviewer to find. Mostly shared and half as well are stress cases.";
   function readPlan() { return { r: +rv.r.value, t: +rv.t.value, a: +rv.a.value, s: +rv.s.value, c: +rv.c.value, h: +rv.h.value }; }
   // What the catch rate has to be, from the plan's catch rule: [big value, small line under it].
   function catchFloor(plan, h) {
-    var rule = plan.catchRule, of = h === 1 ? "of the draft's misses" : "of the misses the model found";
+    var rule = plan.catchRule, of = h === 1 ? "of the draft's misses" : "of the draft's misses on objects the model found";
     if (rule.kind === "nothing") return ["—", "the draft misses nothing"];
     if (rule.kind === "any") return ["any", "even no review keeps it right"];
     if (rule.kind === "at_least") return [rule.value === 0 ? "0%" : "≥ " + pc(rule.value, 1), of];
     var fix = "a ratio above " + plan.minHardRatio.toFixed(2) + "× fixes it";
-    if (rule.kind === "at_most") return ["< " + pc(rule.value, 1), "more removes the harmless misses; " + fix];
+    if (rule.kind === "at_most") return ["< " + pc(rule.value, 1), "more removes the visible misses; " + fix];
     return ["no rate works", fix];
   }
   // How shared the blind spots must be for this review to end in a wrong PASS: [big value, small line under it].
@@ -455,16 +469,22 @@
     if (plan.minShared === 0) return ["any value", "even independent misses flip it, with this review"];
     return ["≥ " + plan.minShared.toFixed(2), "shared blind spots, with this review"];
   }
+  var reviewLine = "";   // the verdict in one line, for the status that screen readers hear
+  function sayReview() { $("review-status").textContent = reviewLine; }
   function renderReview() {
     var v = readPlan(), plan = LB.reviewPlan(v.r, v.a, v.s, v.c, v.t, v.h);
-    $("rv-r-out").textContent = f3(v.r); $("rv-t-out").textContent = v.t.toFixed(3); $("rv-a-out").textContent = pc(v.a, 1);
+    $("rv-r-out").textContent = v.r.toFixed(4);   // the slider moves in steps of 0.0001
+    $("rv-t-out").textContent = v.t.toFixed(3); $("rv-a-out").textContent = pc(v.a, 1);
     $("rv-s-out").textContent = v.s.toFixed(2); $("rv-c-out").textContent = pc(v.c, 0);
     $("rv-h-out").textContent = v.h.toFixed(2) + "× (" + pc(v.h * v.c, 0) + ")";
+    rv.a.setAttribute("aria-valuetext", pc(v.a, 1)); rv.c.setAttribute("aria-valuetext", pc(v.c, 0));
+    rv.h.setAttribute("aria-valuetext", v.h.toFixed(2) + " times (" + pc(v.h * v.c, 0) + ")");
     $("pre-shown").setAttribute("aria-pressed", String(Math.abs(v.c - P.catch_draft_shown) < 1e-9));
     $("pre-blind").setAttribute("aria-pressed", String(Math.abs(v.c - P.catch_blind) < 1e-9));
     sharedPresets.forEach(function (p) { p.button.setAttribute("aria-pressed", String(Math.abs(v.s - p.value) < 1e-9)); });
     hardPresets.forEach(function (p) { p.button.setAttribute("aria-pressed", String(Math.abs(v.h - p.value) < 1e-9)); });
     var right = plan.seenPasses === plan.trulyPasses, seen = plan.seenPasses ? "PASS" : "FAIL", truth = plan.trulyPasses ? "PASS" : "FAIL";
+    reviewLine = "Recall the check sees " + f3(plan.measured) + ": " + seen + (right ? ", which is right." : ", which is wrong: on complete labels it would " + truth + ".");
     var floor = catchFloor(plan, v.h), blind = sharedFloor(plan);
     var need = plan.ownerNeed, needLine = "";
     if (need && need.passes) {
@@ -503,11 +523,13 @@
       txt(svg, x(wrong[0]) + 6, m.t + 14, "wrong " + (plan.trulyPasses ? "FAIL" : "PASS"), { "font-size": 11, fill: "var(--bad-text)", "font-weight": 700 });
     }
     axes(svg, x, y, Object.assign({ xTicks: [0, 0.25, 0.5, 0.75, 1], yTicks: yt, xFmt: function (t) { return Math.round(t * 100) + "%"; },
-      yFmt: function (t) { return t.toFixed(step < 0.01 ? 3 : 2); }, xLabel: v.h === 1 ? "share of the draft's misses that review catches" : "share of the misses the model found that review catches", title: "Recall the check sees" }, m));
+      yFmt: function (t) { return t.toFixed(step < 0.01 ? 3 : 2); }, xLabel: v.h === 1 ? "share of the draft's misses that review catches" : "share of the draft's misses on objects the model found that review catches", title: "Recall the check sees" }, m));
     el("line", { x1: m.l, x2: W - m.r, y1: y(v.t), y2: y(v.t), stroke: "var(--text-2)", "stroke-dasharray": "5 4", "stroke-width": 1.5 }, svg);
     txt(svg, W - m.r + 6, y(v.t) + 4, "pass bar " + v.t.toFixed(3), { "font-size": 11 });
     el("line", { x1: m.l, x2: W - m.r, y1: y(v.r), y2: y(v.r), stroke: "var(--text-3)", "stroke-dasharray": "1 3", "stroke-width": 1.5 }, svg);
-    txt(svg, W - m.r + 6, y(v.r) + (Math.abs(y(v.r) - y(v.t)) < 14 ? 16 : 4), "true recall " + f3(v.r), { "font-size": 11 });
+    // when the two lines are close, put the true-recall label on its own side of the pass bar's label
+    var dy = y(v.r) - y(v.t);
+    txt(svg, W - m.r + 6, y(v.r) + (Math.abs(dy) < 14 ? (dy >= 0 ? 16 : -8) : 4), "true recall " + f3(v.r), { "font-size": 11 });
     var pts = vals.map(function (val, k) { return [x(k / 100), y(val)]; });
     el("path", { d: path(pts), fill: "none", stroke: "var(--s2)", "stroke-width": 2.5 }, svg);
     var cx = x(v.c), cy = y(plan.measured);
@@ -523,11 +545,11 @@
         '<div class="r"><span>verdict</span><b>' + (p.seenPasses ? "PASS" : "FAIL") + (p.seenPasses === p.trulyPasses ? " (right)" : " (wrong)") + "</b></div>", evt);
     });
     hit.addEventListener("pointerleave", hideTip);
-    hit.addEventListener("click", function (evt) { rv.c.value = Math.max(0, Math.min(1, Math.round(x.inv(svgPoint(svg, evt).x) * 100) / 100)); renderReview(); });
+    hit.addEventListener("click", function (evt) { rv.c.value = Math.max(0, Math.min(1, Math.round(x.inv(svgPoint(svg, evt).x) * 100) / 100)); renderReview(); sayReview(); });
   }
-  Object.keys(rv).forEach(function (k) { rv[k].addEventListener("input", renderReview); });
-  $("pre-shown").addEventListener("click", function () { rv.c.value = P.catch_draft_shown; renderReview(); });
-  $("pre-blind").addEventListener("click", function () { rv.c.value = P.catch_blind; renderReview(); });
+  Object.keys(rv).forEach(function (k) { rv[k].addEventListener("input", renderReview); rv[k].addEventListener("change", sayReview); });
+  $("pre-shown").addEventListener("click", function () { rv.c.value = P.catch_draft_shown; renderReview(); sayReview(); });
+  $("pre-blind").addEventListener("click", function () { rv.c.value = P.catch_blind; renderReview(); sayReview(); });
   renderReview();
 
   // ---------- 5. audit ----------
@@ -604,9 +626,24 @@
       grp.addEventListener("click", function () { audit.draw = k; renderAudit(); });
     });
     $("audit-caption").textContent = "Each row is one seeded draw of " + (audit.share === 1 ? "all frames (every draw is the same audit)" : pc(audit.share, 0) + " of the " + comma(D.scene.frames) + " frames") +
-      ". A line entirely below the bar means the audit shows the PASS came from label errors. Click a row for its numbers.";
+      ". A line entirely below the bar means the audit shows the PASS came from label errors. Click a row, or type a draw number below, for its numbers.";
     $("draw-title").textContent = "Draw " + audit.draw + (audit.share === 0.25 && audit.draw === D.scene.seed ? " (the demo's draw)" : "");
     $("draw-detail").textContent = drawText(rows[audit.draw], audit.draw);
+    var pick = $("draw-pick");
+    pick.max = n - 1;
+    if (+pick.value !== audit.draw || pick.value === "") pick.value = audit.draw;
+    $("audit-table").innerHTML = '<table><caption class="sr">Each seeded draw at ' + pc(audit.share, 0) + " of frames: missing labels found, corrected recall with its range, and what the audit shows</caption>" +
+      "<thead><tr><th>Draw</th><th>Missing labels found</th><th>Corrected recall</th><th>Range</th><th>Result</th></tr></thead><tbody>" +
+      rows.map(function (r, k) {
+        return "<tr><td>" + k + "</td><td>" + r[col.label_misses] + " of " + comma(r[col.audited]) + "</td><td>" + f3(r[col.estimate]) + "</td><td>" +
+          f3(r[col.low]) + "–" + f3(r[col.high]) + "</td><td>" + VERDICT[r[col.verdict]].label + "</td></tr>";
+      }).join("") + "</tbody></table>";
   }
+  // The chart's rows only take clicks; a typed draw number works from the keyboard and on a phone.
+  $("draw-pick").addEventListener("input", function (e) {
+    var k = +e.target.value, n = A.draws[pyKey(audit.share)].length;
+    if (e.target.value !== "" && k === Math.floor(k) && k >= 0 && k < n) { audit.draw = k; renderAudit(); }
+  });
+  $("draw-pick").addEventListener("change", function (e) { e.target.value = audit.draw; });   // an unusable entry falls back to the shown draw
   renderAudit();
 })();

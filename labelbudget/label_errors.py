@@ -13,7 +13,7 @@ supports the same --overlap knob. With overlap o and k errors to plant:
   overlap 1 -> every error lands on an object the model also missed
 
 Overlap 1 models an answer key that shares the model's blind spots, for
-example evaluation labels drafted by an auto-labeler similar to the model.
+example evaluation labels drafted by an auto-labeller similar to the model.
 Because the number of shared errors is fixed rather than random, the
 expected effect on each metric has a closed form (see need.py).
 """

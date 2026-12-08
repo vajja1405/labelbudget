@@ -65,7 +65,8 @@
   $("replay-intro").textContent = minutes + " minutes of traffic on " + SRC.location + ", filmed from a tall building: " + comma(REP.log.vehicles) +
     " vehicles, " + REP.log.hz + " positions a second. Every car or truck that keeps its lane for " + REP.settings.scenario_seconds +
     " seconds becomes a test scenario: " + comma(SCN.used) + " of them, holding " + comma(SCN.labels) +
-    " vehicle labels. Two checks run on each one, and then labels are taken away.";
+    " vehicle labels. Two checks run on each one, and then labels are taken away. " +
+    "A label here is one vehicle in one scenario, so a vehicle near several egos is counted once for each.";
   $("rp-credit").innerHTML = 'Vehicle trajectories: <a href="' + esc(SRC.url) + '">' + esc(SRC.dataset) + "</a>, " + esc(SRC.publisher) +
     ', <a href="' + esc(SRC.licence_url) + '">' + esc(SRC.licence) + "</a>. " + esc(SRC.location) + ", " + esc(SRC.period) +
     ". Changes made: " + esc(SRC.changes) + ".";
@@ -322,12 +323,21 @@
       view.cur.hazard.used.forEach(add);
     }
     removed(isF).forEach(add);
-    var any = removed(isF).length > 0;
-    $("rp-labels").innerHTML = "<span>" + (isF ? "Labels this run depends on:" : "Labels this decision depends on:") + "</span>" + ids.map(function (v) {
+    var any = removed(isF).length > 0, box = $("rp-labels");
+    var had = box.contains(document.activeElement) ? document.activeElement.getAttribute("data-id") : null;
+    box.setAttribute("aria-label", isF ? "Labels this run depends on" : "Labels this decision depends on");
+    // aria-pressed drives the styling; the hidden words say what "pressed" means here
+    box.innerHTML = "<span>" + (isF ? "Labels this run depends on:" : "Labels this decision depends on:") + "</span>" + ids.map(function (v) {
       var off = !!view.missing[v];
       return '<button type="button" data-id="' + esc(v) + '" aria-pressed="' + off + '" title="' + (off ? "Put this label back" : "Take this label away") + '">' +
-        esc(nameOf(p, v).replace(/^the /, "")) + "</button>";
+        esc(nameOf(p, v).replace(/^the /, "")) + '<span class="sr">' + (off ? ", label removed" : ", label present") + "</span></button>";
     }).join("") + '<button type="button" class="reset" data-id=""' + (any ? "" : " disabled") + ">Put all labels back</button>";
+    // Rebuilding the row drops keyboard focus: put it back on the same label, or on the first label if that button is gone.
+    if (had !== null) {
+      var same = Array.prototype.filter.call(box.querySelectorAll("button"), function (b) { return b.getAttribute("data-id") === had && !b.disabled; })[0];
+      var next = same || box.querySelector("button:not([disabled])");
+      if (next) next.focus();
+    }
   }
   $("rp-labels").addEventListener("click", function (evt) {
     var b = evt.target.closest ? evt.target.closest("button") : null;
@@ -528,8 +538,10 @@
       r.hz.far.setAttribute("y", (hy - r.eh / 2 - 6).toFixed(1));
       r.hz.far.textContent = "hazard " + Math.round(ahead) + " m ahead ▸";
       var over = Math.abs(ex - p.hz.hazardX) <= (ego.length + HZ.size) / 2 && Math.abs(ey - p.hz.hazardY) < (ego.width + HZ.size) / 2;
-      if (over) flag = off ? "drives over the hazard: nothing reports it" : "drives over the hazard";
-      else if (out.step !== null && t > out.step && (t - out.step) * DT < HZ.change_seconds) flag = "changing lanes";
+      if (over) {
+        flag = off ? "drives over the hazard: nothing reports it" : "drives over the hazard";
+        show(r.hz.text, false);   // the flag names it, in the same place
+      } else if (out.step !== null && t > out.step && (t - out.step) * DT < HZ.change_seconds) flag = "changing lanes";
     }
 
     // everyone else
@@ -645,6 +657,12 @@
     // keep the labels at the line ends apart from each other, and from the bound's label when they reach the right edge
     ends.sort(function (a, b) { return a.y - b.y; });
     for (var k = 1; k < ends.length; k++) if (ends[k].y - ends[k - 1].y < 13) ends[k].y = ends[k - 1].y + 13;
+    // ...but not below the plot, into the tick labels: from the bottom up, hold each label above the floor
+    var floorY = HH - m.b - 2;
+    for (var q = ends.length - 1; q >= 0; q--) {
+      if (ends[q].y > floorY) ends[q].y = floorY;
+      if (q < ends.length - 1 && ends[q + 1].y - ends[q].y < 13) ends[q].y = ends[q + 1].y - 13;
+    }
     ends.forEach(function (e) {
       var by = o.bound ? y(o.bound.value) : null;
       if (by !== null && e.x > W - m.r - 50 && Math.abs(e.y - by) < 13) e.y = by + (e.y >= by ? 13 : -13);
@@ -746,6 +764,7 @@
     drawRoad();
     charts.forEach(function (c) { c.cursor(t); });
     $("rp-time").value = Math.round(t);
+    $("rp-time").setAttribute("aria-valuetext", (t * DT).toFixed(1) + " seconds");   // the value itself is a step number
     $("rp-clock").textContent = (t * DT).toFixed(1) + " s";
     if (i !== liveStep) { liveStep = i; $("rp-live").textContent = liveText(i); }
   }
@@ -825,11 +844,11 @@
 
   function missChart(box, check) {
     var W = 520, HH = 300, m = { l: 46, r: 92, t: 28, b: 42, w: W, h: HH };
-    var svg = newSvg(box, W, HH, check.name + ": share of its real failures hidden, against the share of vehicle labels missing, for two ways of placing the misses");
+    var svg = newSvg(box, W, HH, check.name + ": share of its real failures hidden, against the share of labels missing, for two ways of placing the misses");
     var lx = scale(Math.log(RATES[0]), Math.log(RATES[RATES.length - 1]), m.l + 14, W - m.r - 6);
     var x = function (r) { return lx(Math.log(r)); }, y = scale(0, 1, HH - m.b, m.t);
     axes(svg, x, y, Object.assign({ xTicks: RATES, yTicks: [0, 0.25, 0.5, 0.75, 1], xFmt: rateLabel, yFmt: function (v) { return Math.round(100 * v) + "%"; },
-      xLabel: "vehicle labels missing (log scale)", title: check.name + ": real failures hidden (of " + comma(check.data.fail) + ")" }, m));
+      xLabel: "labels missing (log scale)", title: check.name + ": real failures hidden (of " + comma(check.data.fail) + ")" }, m));
     var ends = [];
     PLACEMENTS.forEach(function (pl) {
       var pts = missRows(check.data, pl.key).map(function (r) { return [x(r.rate), y(r.hidden_share)]; });
@@ -864,7 +883,7 @@
     var band = (W - m.l - m.r) / rows.length, bw = Math.min(40, band * 0.62);
     var x = function (k) { return m.l + band * (k + 0.5); }, y = scale(0, topV, HH - m.b, m.t);
     axes(svg, x, y, Object.assign({ xTicks: rows.map(function (r, k) { return k; }), yTicks: ticks, xFmt: function (k) { return rateLabel(rows[k].rate); }, yFmt: comma,
-      xLabel: "vehicle labels missing, at random", title: check.name + ": failures the suite reports" }, m));
+      xLabel: "labels missing, at random", title: check.name + ": failures the suite reports" }, m));
     function bar(x0, yTop, yBottom, fill, round) {
       var h = yBottom - yTop, r = round ? Math.min(4, h / 2, bw / 2) : 0;
       return el("path", { d: "M" + x0 + "," + yBottom + "V" + (yTop + r) + "Q" + x0 + "," + yTop + " " + (x0 + r) + "," + yTop + "H" + (x0 + bw - r) +
@@ -895,9 +914,11 @@
 
   (function () {
     var five = RATES.indexOf(0.05) >= 0 ? 0.05 : RATES[Math.floor(RATES.length / 2)], ten = RATES.indexOf(0.1) >= 0 ? 0.1 : RATES[RATES.length - 1];
-    $("rp-miss-intro").textContent = "Every scenario was run again with a share of its vehicle labels taken away: " + REP.settings.trials +
-      " seeded trials for each share, and two ways of choosing the labels. “At random” takes any label. “Lane changers first” takes labels of vehicles " +
-      "that change lanes before any other, a stress case and not a claim about real errors. A real failure is hidden when its scenario now passes.";
+    $("rp-miss-intro").textContent = "Every scenario was run again with a share of its labels taken away (in the hazard check the hazard's own label is one of them): " +
+      REP.settings.trials + " seeded trials for each share, and two ways of choosing the labels. “At random” takes any label. “Lane changers first” takes labels of vehicles " +
+      "that change lanes before any other, a stress case and not a claim about real errors. A real failure is hidden when its scenario now passes. " +
+      "A pass is hollow when the run behind it is not real: in the following check the ego drove through a vehicle nobody labelled; " +
+      "in the hazard check it moved into a gap that was not there or drove over a hazard nobody labelled.";
     $("rp-miss-legend").innerHTML = PLACEMENTS.map(function (pl) { return "<span>" + swatch(pl.color) + pl.name + "</span>"; }).join("");
     missChart($("rp-miss-following"), CHECKS[0]);
     missChart($("rp-miss-hazard"), CHECKS[1]);
@@ -910,16 +931,20 @@
     reportChart($("rp-rep-following"), CHECKS[0]);
     reportChart($("rp-rep-hazard"), CHECKS[1]);
     var t = at(F, "random", ten), th = at(H, "random", ten);
+    // Real failures that are not caught either now pass (hidden) or end as a replay artefact (lost), so real - hidden - lost + created = reported.
+    // A hollow pass can be a hidden failure too, but at most t.hidden of them are, so "most" holds when there are more than twice that.
     $("rp-rep-takeaway").textContent = "A steady failure count is not a sign of good labels. With " + rateLabel(ten) + " of labels missing at random, the following check still reports " +
-      n2(t.reported) + " failures against " + F.fail + " real ones, but " + n2(t.created) + " of them are failures the missing labels created and " + n2(t.hidden) +
-      " real ones have gone. Another " + n2(t.hollow) + " scenarios pass only because the ego drove through a vehicle nobody labelled. The hazard check's count just falls, to " +
-      n2(th.reported) + " of " + comma(H.fail) + ".";
-    var head = "<tr><th>Check</th><th>Labels taken</th><th>Missing</th><th>Hidden</th><th>Share hidden</th><th>Created</th><th>Reported</th><th>Hollow passes</th></tr>";
+      n2(t.reported) + " failures against " + F.fail + " real ones, but " + n2(t.created) + " of them are failures the missing labels created. Of the real failures, " +
+      n2(t.hidden) + " now pass" + (t.lost > 0 ? " and another " + n2(t.lost) + " are set aside as replay artefacts" : "") + ". " +
+      "Hollow passes do not show at all: in " + n2(t.hollow) + " passes per run the ego drove through a vehicle nobody labelled." +
+      (t.hollow > 2 * t.hidden ? " Most of those scenarios pass on complete labels too: the verdict is right, the run behind it is not." : "") +
+      " The hazard check's count just falls, to " + n2(th.reported) + " of " + comma(H.fail) + ".";
+    var head = "<tr><th>Check</th><th>Labels taken</th><th>Missing</th><th>Hidden</th><th>Share hidden</th><th>Set aside as artefacts</th><th>Created</th><th>Reported</th><th>Hollow passes</th></tr>";
     var body = CHECKS.map(function (c) {
       return PLACEMENTS.map(function (pl) {
         return missRows(c.data, pl.key).map(function (r) {
           return "<tr><td>" + c.name + " (" + comma(c.data.fail) + " real)</td><td>" + pl.name.toLowerCase() + "</td><td>" + rateLabel(r.rate) + "</td><td>" + r.hidden.toFixed(2) +
-            "</td><td>" + pct(r.hidden_share) + "</td><td>" + r.created.toFixed(2) + "</td><td>" + r.reported.toFixed(2) + "</td><td>" + r.hollow.toFixed(2) + "</td></tr>";
+            "</td><td>" + pct(r.hidden_share) + "</td><td>" + r.lost.toFixed(2) + "</td><td>" + r.created.toFixed(2) + "</td><td>" + r.reported.toFixed(2) + "</td><td>" + r.hollow.toFixed(2) + "</td></tr>";
         }).join("");
       }).join("");
     }).join("");
@@ -1005,7 +1030,8 @@
     var nf = R.decisive.following.length, nh = R.decisive.hazard.length, place = H.decisive_by_place;
     $("rp-scope-intro").textContent = "Each mark is one label that decides a result: take that label alone away and a failing scenario passes. " +
       "It is drawn where the vehicle was, relative to the ego, at the moment that mattered: when the following check broke, or when the planner changed lanes without the label. " +
-      "Pick a region to see how much of the suite's labels it covers and how many deciding labels it holds.";
+      "Pick a region to see how much of the suite's labels it covers and how many deciding labels it holds. " +
+      "As above, a label is one vehicle in one scenario, so a vehicle near several egos is counted once for each.";
     radios($("rp-region"), "rp-region-opt", REGIONS, scope.region, function (v) { scope.region = v; renderScope(); });
     radios($("rp-reach"), "rp-reach-opt", reaches.map(function (d) { return { value: String(d), text: d + " m" }; }), String(scope.reach), function (v) { scope.reach = +v; renderScope(); });
     $("rp-scope-legend").innerHTML =

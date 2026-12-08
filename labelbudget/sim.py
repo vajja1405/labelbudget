@@ -6,7 +6,7 @@ sees exactly the agents the scenario contains, so a vehicle whose label is missi
 for it, and does not exist for the checks either.
 
 The planner is the Intelligent Driver Model (Treiber, Hennecke and Helbing, Phys. Rev. E 62, 2000),
-with the parameters calibrated in that paper:
+with the typical parameter values of that paper's Table I, the ones it uses throughout:
 
     dv/dt = a * (1 - (v / v0)^delta - (s* / s)^2),   s* = s0 + max(0, v*T + v*dv / (2*sqrt(a*b)))
 
@@ -107,10 +107,6 @@ class Run:
     @property
     def min_ttc(self) -> float:
         return min(self.ttcs) if self.ttcs else INF
-
-    @property
-    def min_ttc_step(self) -> int:
-        return min(range(len(self.ttcs)), key=lambda i: (self.ttcs[i], i)) if self.ttcs else 0
 
     @property
     def max_brake(self) -> float:

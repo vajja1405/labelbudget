@@ -2,7 +2,7 @@
 
 A pothole-sized hazard is planted in the ego's lane at the spot the logged ego reaches a few
 seconds into the scenario. Nothing else changes: every vehicle, the ego included, moves as it
-did in the log. The planner has to leave the lane in time, if it safely can:
+did in the log. The planner has to leave the lane in time, if an acceptable gap opens:
 
   - at every step until it is too late to get clear of the hazard, it looks at the lane on each
     side of its own;
@@ -55,8 +55,8 @@ class HazardConfig:
     def __post_init__(self) -> None:
         for name in ("seconds_ahead", "size", "change_seconds"):
             value = getattr(self, name)
-            if isinstance(value, bool) or not isinstance(value, (int, float)) or not value > 0:
-                raise ValueError(f"{name} must be positive, got {value!r}")
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value <= 0:
+                raise ValueError(f"{name} must be a positive number, got {value!r}")
 
 
 def clear_seconds(config: HazardConfig, ego_width: float, shift: float) -> float:
@@ -64,11 +64,11 @@ def clear_seconds(config: HazardConfig, ego_width: float, shift: float) -> float
 
     The ego moves across by `shift` metres on a smooth half-cosine, so after a share u of the lane
     change it has moved shift * (1 - cos(pi u)) / 2. It is clear once it has moved half its own
-    width plus half the hazard's.
+    width plus half the hazard's. If the whole lane change moves it less than that, it never is (inf).
     """
     need = (ego_width + config.size) / 2.0
-    if need >= abs(shift):
-        return config.change_seconds
+    if need > abs(shift):
+        return math.inf
     return config.change_seconds * math.acos(1.0 - 2.0 * need / abs(shift)) / math.pi
 
 
@@ -182,7 +182,9 @@ class HazardCase:
         frame = scenario.start + self.hit_step
         self.hazard_x = ego.x(frame) + ego.length / 2.0 + config.size / 2.0     # where the logged ego's front is
         self.hazard_y = ego.y(frame)
-        self.targets = tuple((i, lanes[i]) for i in (self.lane - 1, self.lane + 1) if 0 <= i < through)
+        # The through lanes on either side, if moving into one takes the ego clear of the hazard at all.
+        self.targets = tuple((i, lanes[i]) for i in (self.lane - 1, self.lane + 1)
+                             if 0 <= i < through and clear_seconds(config, ego.width, lanes[i] - ego.ys[0]) < math.inf)
         # A lane change can start no later than this and still get clear of the hazard.
         self.last_step = {i: self.hit_step - int(math.ceil(clear_seconds(config, ego.width, centre - ego.ys[0])
                                                              / scenario.dt)) for i, centre in self.targets}
@@ -319,4 +321,8 @@ def build_hazard_suite(suite: Suite, config: HazardConfig = HazardConfig()) -> H
             continue
         cases.append(HazardCase(case.scenario, suite.lanes, suite.through, suite.config.planner,
                                 suite.config.check, config))
+    # Otherwise every scenario would fail with no decision made, and the tables would look like a result.
+    if cases and all(max(c.last_step.values(), default=-1) < 0 for c in cases):
+        raise ValueError("in no scenario can a lane change get clear of the hazard in time: the hazard is "
+                         "reached too soon, a lane change takes too long, or there is no lane to move into")
     return HazardSuite(config, suite.lanes, not_through, tuple(cases), suite.lane_changers)

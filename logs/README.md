@@ -1,7 +1,8 @@
 # logs/us101.json.gz
 
 Five minutes of recorded freeway traffic: 866 vehicles, ten positions a second.
-`python3 -m labelbudget replay` reads it, and so does the "Real traffic" section of the page.
+`python3 -m labelbudget replay` reads it, and the "Recorded traffic" section of the page shows
+scenarios cut from it.
 
 ## Source and licence
 
@@ -18,7 +19,8 @@ This file is adapted from that dataset. So are the vehicle positions under `"sce
 `docs/replay-data.js`, which are cut from this file. Both are shared under the same licence,
 CC BY-SA 3.0. That licence covers this data only, not the code in this repository.
 
-The same information travels inside the file, under `"source"`, and the `replay` command prints it.
+The same information travels inside the file, under `"source"`. The `replay` command prints the
+dataset, the publisher and the licence from it.
 
 ## What was recorded
 
@@ -28,7 +30,7 @@ The FHWA fact sheet for this location
 - southbound US 101 (the Hollywood Freeway) in Los Angeles, on 15 June 2005;
 - a study area about 640 m (2,100 ft) long, with five main lanes and an auxiliary lane between the
   Ventura Boulevard on-ramp and the Cahuenga Boulevard off-ramp;
-- eight synchronized video cameras on a 36-story building next to the freeway, and vehicle
+- eight synchronized video cameras on a 36-storey building next to the freeway, and vehicle
   positions extracted from the video every tenth of a second;
 - three 15-minute periods between 7:50 and 8:35 a.m., as congestion builds.
 
@@ -51,11 +53,13 @@ The licence asks that changes are stated. `labelbudget/ngsim.py` makes them, in 
 2. Positions are smoothed with a symmetric exponential moving average 0.5 s wide. This is the
    treatment and the width used by Thiemann, Treiber and Kesting (Transportation Research
    Record 2088, 2008, pp. 90-101). NGSIM positions are noisy: differencing them as recorded
-   gives accelerations over 3 m/s² in 18.0% of samples. After smoothing it is 0.5%.
+   gives accelerations over 3 m/s² in 18.0% of samples. After smoothing it is 0.5% (1.3% in the
+   file as stored, because of the rounding in step 5).
 3. Tracks shorter than one second are dropped (7 of them).
 4. Each lane's centre is taken to be the median lateral position of the vehicles NGSIM
    assigned to that lane.
-5. Positions are rounded to 1 cm when the file is written.
+5. Positions, vehicle lengths and widths, and lane centres are rounded to 1 cm when the file is
+   written.
 
 Speeds are not stored. The package takes them from the positions by central differences.
 

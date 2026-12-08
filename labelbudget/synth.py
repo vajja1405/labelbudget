@@ -92,7 +92,7 @@ def with_label_misses(labels: List[Box], preds: List[Box], rate: float, overlap:
     """Return the labels with a share `rate` removed (only inside `slc` if given).
 
     `overlap` works as in label_errors: 1 means the removed labels are objects
-    the model also missed, as when an auto-labeler shares the model's blind spots.
+    the model also missed, as when an auto-labeller shares the model's blind spots.
     """
     targets = [b for b in labels if slc is None or slc.contains(b)]
     found = match(labels, preds).matched_labels
